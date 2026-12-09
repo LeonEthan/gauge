@@ -18,8 +18,8 @@ export default defineConfig({
     }
 
     const manifest: Record<string, unknown> = {
-      name: 'Inkline — Bilingual Web Translator',
-      short_name: 'Inkline',
+      name: 'Gauge — Bilingual Web Translator',
+      short_name: 'Gauge',
       description:
         'Minimalist clean-room bilingual web translator with pluggable auth transports and lossless DOM restoration.',
       default_locale: undefined,
@@ -50,7 +50,7 @@ export default defineConfig({
     if (isFirefox) {
       manifest.browser_specific_settings = {
         gecko: {
-          id: 'inkline@open-translator.dev',
+          id: 'gauge@open-translator.dev',
           strict_min_version: '128.0',
           data_collection_permissions: {
             required: ['none'],

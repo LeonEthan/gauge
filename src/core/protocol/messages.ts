@@ -2,14 +2,14 @@ import type {
   CacheStats,
   ConnectionTestResult,
   DisplayMode,
-  InklineSettings,
+  GaugeSettings,
   PageTranslationState,
   TransportId,
   TransportStatus,
   TypographyPreset,
 } from '../types';
 
-export const TRANSLATE_PORT_NAME = 'inkline-translate-port';
+export const TRANSLATE_PORT_NAME = 'gauge-translate-port';
 
 // Content -> Background Port messages
 export type PortToBackgroundMessage =
@@ -62,7 +62,7 @@ export type RuntimeMessage =
   | { type: 'OAUTH_LOGOUT_OPENROUTER' }
   | { type: 'GET_CACHE_STATS' }
   | { type: 'CLEAR_CACHE' }
-  | { type: 'SETTINGS_UPDATED'; settings: InklineSettings };
+  | { type: 'SETTINGS_UPDATED'; settings: GaugeSettings };
 
 export type RuntimeResponse =
   | { ok: true; state?: PageTranslationState }

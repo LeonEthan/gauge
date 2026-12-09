@@ -29,7 +29,7 @@ describe('PageTranslator End-to-End DOM Integration', () => {
 
     const snapshotBefore = document.body.innerHTML;
     const cache = new TranslationCache({
-      dbName: `inkline_e2e_${Date.now()}_${Math.random().toString(36).slice(2)}`,
+      dbName: `gauge_e2e_${Date.now()}_${Math.random().toString(36).slice(2)}`,
     });
 
     const translateBatch = vi.fn(async (segments: string[]) =>
@@ -64,7 +64,7 @@ describe('PageTranslator End-to-End DOM Integration', () => {
 
     expect(translateBatch).toHaveBeenCalledTimes(1);
     expect(translator.getState().cacheHits).toBe(0);
-    const p1Trans = document.querySelector('#p1 [data-inkline-translation="true"]');
+    const p1Trans = document.querySelector('#p1 [data-gauge-translation="true"]');
     expect(p1Trans).not.toBeNull();
     expect(p1Trans?.querySelector('a')?.getAttribute('href')).toBe('https://example.com');
     expect(p1Trans?.querySelector('code')?.textContent).toBe('DOM');
@@ -76,7 +76,7 @@ describe('PageTranslator End-to-End DOM Integration', () => {
     document.getElementById('art')!.appendChild(dynamicP);
 
     await waitFor(() => translator.getState().completedBlocks === 3);
-    expect(dynamicP.querySelector('[data-inkline-translation="true"]')?.textContent).toBe(
+    expect(dynamicP.querySelector('[data-gauge-translation="true"]')?.textContent).toBe(
       '动态加载的中文译文段落。'
     );
 

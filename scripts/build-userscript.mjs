@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * Builds the universal mobile/desktop Userscript dist/inkline.user.js via esbuild.
+ * Builds the universal mobile/desktop Userscript dist/gauge.user.js via esbuild.
  */
 import esbuild from 'esbuild';
 import fs from 'node:fs';
@@ -11,8 +11,8 @@ const outDir = path.join(root, 'dist');
 fs.mkdirSync(outDir, { recursive: true });
 
 const metadataBanner = `// ==UserScript==
-// @name         Inkline — Bilingual Web Translator
-// @namespace    https://inkline.open-translator.dev
+// @name         Gauge — Bilingual Web Translator
+// @namespace    https://gauge.open-translator.dev
 // @version      1.0.0
 // @description  Clean-room Apache-2.0 minimalist bilingual web translator for iOS (Stay / Userscripts) and Android (Tampermonkey / Violentmonkey / Via).
 // @license      Apache-2.0
@@ -41,7 +41,7 @@ const rawCssPlugin = {
   },
 };
 
-const outFile = path.join(outDir, 'inkline.user.js');
+const outFile = path.join(outDir, 'gauge.user.js');
 
 await esbuild.build({
   entryPoints: [path.join(root, 'src/userscript/entry.ts')],

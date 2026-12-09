@@ -1,14 +1,14 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-# Registers the Inkline Native Messaging Host (dev.inkline.agent) for
+# Registers the Gauge Native Messaging Host (dev.gauge.agent) for
 # Chrome, Chromium, Edge, Brave, Arc, and Firefox on macOS & Linux.
 
-HOST_NAME="dev.inkline.agent"
+HOST_NAME="dev.gauge.agent"
 ROOT_DIR="$(cd "$(dirname "$0")/.." && pwd)"
-HOST_BIN="${ROOT_DIR}/dist/native-host/inkline-host"
+HOST_BIN="${ROOT_DIR}/dist/native-host/gauge-host"
 EXTENSION_ID=""
-FIREFOX_ID="inkline@open-translator.dev"
+FIREFOX_ID="gauge@open-translator.dev"
 
 usage() {
   cat <<EOF
@@ -76,7 +76,7 @@ if [[ -n "${EXTENSION_ID}" ]]; then
     cat > "${dir}/${HOST_NAME}.json" <<EOF
 {
   "name": "${HOST_NAME}",
-  "description": "Inkline Local CLI Agent Bridge",
+  "description": "Gauge Local CLI Agent Bridge",
   "path": "${HOST_BIN}",
   "type": "stdio",
   "allowed_origins": [
@@ -95,7 +95,7 @@ for dir in "${FIREFOX_DIRS[@]}"; do
   cat > "${dir}/${HOST_NAME}.json" <<EOF
 {
   "name": "${HOST_NAME}",
-  "description": "Inkline Local CLI Agent Bridge",
+  "description": "Gauge Local CLI Agent Bridge",
   "path": "${HOST_BIN}",
   "type": "stdio",
   "allowed_extensions": [
@@ -106,4 +106,4 @@ EOF
   echo "Registered Firefox manifest: ${dir}/${HOST_NAME}.json"
 done
 
-echo "Inkline Native Messaging Host installation complete."
+echo "Gauge Native Messaging Host installation complete."

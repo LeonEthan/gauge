@@ -57,8 +57,8 @@ export function buildFencedPrompt(
   nonceOverride?: string
 ): { prompt: string; nonce: string } {
   const nonce = nonceOverride ?? generateNonce();
-  const openFence = `<<<INKLINE_UNTRUSTED_${nonce}>>>`;
-  const closeFence = `<<<END_INKLINE_UNTRUSTED_${nonce}>>>`;
+  const openFence = `<<<GAUGE_UNTRUSTED_${nonce}>>>`;
+  const closeFence = `<<<END_GAUGE_UNTRUSTED_${nonce}>>>`;
 
   // Neutralize any accidental occurrence of the fence token inside untrusted segments
   const safeSegments = segments.map((s) =>

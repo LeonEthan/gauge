@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 /**
  * Bundles the TypeScript Native Messaging Host into a single-file executable
- * at dist/native-host/inkline-host (+ Windows .cmd wrapper).
+ * at dist/native-host/gauge-host (+ Windows .cmd wrapper).
  */
 import esbuild from 'esbuild';
 import fs from 'node:fs';
@@ -11,7 +11,7 @@ const root = process.cwd();
 const outDir = path.join(root, 'dist/native-host');
 fs.mkdirSync(outDir, { recursive: true });
 
-const outFile = path.join(outDir, 'inkline-host');
+const outFile = path.join(outDir, 'gauge-host');
 
 await esbuild.build({
   entryPoints: [path.join(root, 'src/native-host/index.ts')],
@@ -26,10 +26,10 @@ await esbuild.build({
 fs.chmodSync(outFile, 0o755);
 
 // Windows launcher wrapper
-const winCmd = path.join(outDir, 'inkline-host.cmd');
+const winCmd = path.join(outDir, 'gauge-host.cmd');
 fs.writeFileSync(
   winCmd,
-  '@echo off\r\nnode "%~dp0inkline-host" %*\r\n',
+  '@echo off\r\nnode "%~dp0gauge-host" %*\r\n',
   'utf8'
 );
 

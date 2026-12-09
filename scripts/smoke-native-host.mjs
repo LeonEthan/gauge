@@ -1,14 +1,14 @@
 #!/usr/bin/env node
 /**
  * Real stdin/stdout 4-byte little-endian framed smoke test against the built
- * Native Messaging Host binary (dist/native-host/inkline-host).
+ * Native Messaging Host binary (dist/native-host/gauge-host).
  */
 import { spawn } from 'node:child_process';
 import assert from 'node:assert/strict';
 import path from 'node:path';
 import fs from 'node:fs';
 
-const hostBin = path.resolve(process.cwd(), 'dist/native-host/inkline-host');
+const hostBin = path.resolve(process.cwd(), 'dist/native-host/gauge-host');
 assert.ok(fs.existsSync(hostBin), `Native host binary not found at ${hostBin}`);
 
 function encodeFrame(obj) {

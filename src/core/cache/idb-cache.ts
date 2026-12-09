@@ -1,6 +1,6 @@
 import type { CacheStats } from '../types';
 
-const DB_NAME = 'inkline_translation_cache';
+const DB_NAME = 'gauge_translation_cache';
 const DB_VERSION = 1;
 const STORE_NAME = 'entries';
 const DEFAULT_TTL_MS = 30 * 24 * 60 * 60 * 1000; // 30 days

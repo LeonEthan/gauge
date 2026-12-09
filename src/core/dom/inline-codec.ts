@@ -111,7 +111,7 @@ export function encodeInlineMarkup(element: Element): EncodedBlock {
     if (node.nodeType !== Node.ELEMENT_NODE) return;
     const el = node as Element;
 
-    if (el.hasAttribute('data-inkline-translation') || el.hasAttribute('data-inkline-ignore')) {
+    if (el.hasAttribute('data-gauge-translation') || el.hasAttribute('data-gauge-ignore')) {
       return;
     }
 

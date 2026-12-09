@@ -14,7 +14,7 @@ import { DEFAULT_SETTINGS, loadSettings, saveSettings } from '../../core/setting
 import type { RuntimeMessage, RuntimeResponse } from '../../core/protocol/messages';
 import type {
   DisplayMode,
-  InklineSettings,
+  GaugeSettings,
   PageTranslationState,
   TransportStatus,
   TypographyPreset,
@@ -48,7 +48,7 @@ const PRESETS: Array<{ id: TypographyPreset; label: string }> = [
 ];
 
 export const PopupApp: React.FC = () => {
-  const [settings, setSettings] = useState<InklineSettings>(DEFAULT_SETTINGS);
+  const [settings, setSettings] = useState<GaugeSettings>(DEFAULT_SETTINGS);
   const [pageState, setPageState] = useState<PageTranslationState | null>(null);
   const [transportStatus, setTransportStatus] = useState<TransportStatus | null>(null);
   const [tabId, setTabId] = useState<number | null>(null);
@@ -71,7 +71,7 @@ export const PopupApp: React.FC = () => {
     []
   );
 
-  const refreshTransportStatus = useCallback(async (cfg: InklineSettings) => {
+  const refreshTransportStatus = useCallback(async (cfg: GaugeSettings) => {
     if (cfg.activeTransport === 'builtin') {
       const builtin = new ChromeBuiltinTransport();
       const status = await builtin.checkStatus(cfg.sourceLang, cfg.targetLang);
@@ -213,10 +213,7 @@ export const PopupApp: React.FC = () => {
           <div className="min-w-0">
             <div className="flex items-center gap-1.5">
               <span className="font-editorial font-semibold text-[15px] tracking-tight">
-                Inkline
-              </span>
-              <span className="text-[11px]" style={{ color: 'var(--ink-muted)' }}>
-                墨线
+                Gauge
               </span>
             </div>
           </div>

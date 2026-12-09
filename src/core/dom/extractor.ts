@@ -93,8 +93,8 @@ export function shouldSkipElement(el: Element): boolean {
   if (el.getAttribute('aria-hidden') === 'true') return true;
   if (el.getAttribute('translate')?.toLowerCase() === 'no') return true;
   if (el.classList.contains('notranslate')) return true;
-  if (el.hasAttribute('data-inkline-ignore')) return true;
-  if (el.hasAttribute('data-inkline-translation')) return true;
+  if (el.hasAttribute('data-gauge-ignore')) return true;
+  if (el.hasAttribute('data-gauge-translation')) return true;
 
   const role = el.getAttribute('role')?.toLowerCase();
   if (role && SKIP_ROLES.has(role)) return true;
@@ -125,7 +125,7 @@ function hasSkippedAncestor(el: Element, stopAt: Element | null): boolean {
 }
 
 /**
- * Extracts text content of an element excluding skipped inline subtrees (e.g. code/svg/inkline-translation).
+ * Extracts text content of an element excluding skipped inline subtrees (e.g. code/svg/gauge-translation).
  */
 export function extractTranslatablePlainText(el: Element): string {
   const parts: string[] = [];
@@ -139,8 +139,8 @@ export function extractTranslatablePlainText(el: Element): string {
       const tag = child.tagName.toUpperCase();
       if (
         SKIP_TAGS.has(tag) ||
-        child.hasAttribute('data-inkline-translation') ||
-        child.hasAttribute('data-inkline-ignore') ||
+        child.hasAttribute('data-gauge-translation') ||
+        child.hasAttribute('data-gauge-ignore') ||
         child.getAttribute('translate')?.toLowerCase() === 'no' ||
         child.classList.contains('notranslate')
       ) {

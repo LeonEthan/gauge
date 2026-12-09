@@ -1,6 +1,6 @@
 import type {
   DisplayMode,
-  InklineSettings,
+  GaugeSettings,
   PageTranslationState,
   TypographyPreset,
 } from '../types';
@@ -25,7 +25,7 @@ export interface BatchTranslateDelegate {
 
 export interface PageTranslatorOptions {
   doc?: Document;
-  settings: InklineSettings;
+  settings: GaugeSettings;
   delegate: BatchTranslateDelegate;
   cache?: TranslationCache;
   useLocalCache?: boolean;
@@ -37,7 +37,7 @@ export interface PageTranslatorOptions {
 
 export class PageTranslator {
   private readonly doc: Document;
-  private settings: InklineSettings;
+  private settings: GaugeSettings;
   private delegate: BatchTranslateDelegate;
   private readonly cache: TranslationCache | null;
   private readonly renderer: InterlinearRenderer;
@@ -113,7 +113,7 @@ export class PageTranslator {
     this.delegate = delegate;
   }
 
-  updateSettings(next: InklineSettings): void {
+  updateSettings(next: GaugeSettings): void {
     const prev = this.settings;
     this.settings = next;
     this.renderer.setDisplayMode(next.displayMode);
@@ -262,7 +262,7 @@ export class PageTranslator {
           for (const node of Array.from(m.addedNodes)) {
             if (node.nodeType !== Node.ELEMENT_NODE) continue;
             const el = node as Element;
-            if (el.hasAttribute('data-inkline-translation') || el.closest('[data-inkline-translation]')) {
+            if (el.hasAttribute('data-gauge-translation') || el.closest('[data-gauge-translation]')) {
               continue;
             }
             addedNodes.push(el);

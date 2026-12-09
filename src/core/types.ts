@@ -36,7 +36,7 @@ export interface OpenAICompatConfig {
   temperature: number;
 }
 
-export interface InklineSettings {
+export interface GaugeSettings {
   activeTransport: TransportId;
   sourceLang: string; // 'auto' or BCP-47
   targetLang: string; // BCP-47 e.g. 'zh-CN', 'en'

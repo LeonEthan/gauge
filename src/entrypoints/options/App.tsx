@@ -37,7 +37,7 @@ import type {
   BuiltinAvailability,
   CacheStats,
   ConnectionTestResult,
-  InklineSettings,
+  GaugeSettings,
   LocalCliPreset,
   TransportId,
 } from '../../core/types';
@@ -71,7 +71,7 @@ const AVAILABILITY_META: Record<
 };
 
 export const OptionsApp: React.FC = () => {
-  const [settings, setSettings] = useState<InklineSettings>(DEFAULT_SETTINGS);
+  const [settings, setSettings] = useState<GaugeSettings>(DEFAULT_SETTINGS);
   const [savedNotice, setSavedNotice] = useState(false);
   const [builtinAvailability, setBuiltinAvailability] =
     useState<BuiltinAvailability>('unavailable');
@@ -121,7 +121,7 @@ export const OptionsApp: React.FC = () => {
     })();
   }, [refreshBuiltin, refreshCacheStats]);
 
-  const persist = async (patch: Partial<InklineSettings>) => {
+  const persist = async (patch: Partial<GaugeSettings>) => {
     const updated = await saveSettings(patch);
     setSettings(updated);
     setSavedNotice(true);
@@ -289,7 +289,7 @@ export const OptionsApp: React.FC = () => {
             <BrandMark size={36} />
             <div>
               <h1 className="font-editorial text-xl font-semibold m-0 tracking-tight">
-                Inkline · 墨线双语网页翻译
+                Gauge · 双语网页翻译
               </h1>
               <p className="text-xs m-0 mt-0.5" style={{ color: 'var(--ink-muted)' }}>
                 Apache-2.0 净室实现 · 零遥测 · 无中转服务器 · 浏览器直连所选服务

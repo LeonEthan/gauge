@@ -1,7 +1,7 @@
 import type { PacerSnapshot } from '../types';
 import { isRateLimitOrTimeout } from '../transports/interface';
 
-const PACER_STORAGE_PREFIX = 'inkline:pacer:v1:';
+const PACER_STORAGE_PREFIX = 'gauge:pacer:v1:';
 
 export interface PacerStorage {
   get(key: string): Promise<PacerSnapshot | null>;

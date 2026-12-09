@@ -7,7 +7,7 @@ import { loadSettings, saveSettings, subscribeSettings } from '../core/settings'
 import { BackgroundPortClient } from '../core/protocol/port-channel';
 import type { RuntimeMessage, RuntimeResponse } from '../core/protocol/messages';
 import { ChromeBuiltinTransport } from '../core/transports/builtin-transport';
-import type { InklineSettings, PageTranslationState } from '../core/types';
+import type { GaugeSettings, PageTranslationState } from '../core/types';
 import { MobilePill } from '../components/MobilePill';
 import '../styles/interlinear.css';
 
@@ -28,7 +28,7 @@ function isCoarsePointerMobile(): boolean {
   );
 }
 
-function buildServiceSignature(settings: InklineSettings): string {
+function buildServiceSignature(settings: GaugeSettings): string {
   switch (settings.activeTransport) {
     case 'oauth':
       return `oauth:openrouter:${settings.oauth.model}`;
@@ -52,7 +52,7 @@ export default defineContentScript({
 
     let translator: PageTranslator;
 
-    const createDelegate = (cfg: InklineSettings): BatchTranslateDelegate => {
+    const createDelegate = (cfg: GaugeSettings): BatchTranslateDelegate => {
       const signature = buildServiceSignature(cfg);
 
       // Run Chrome Built-in On-Device Translator directly in page window context when available
@@ -187,7 +187,7 @@ export default defineContentScript({
     if (isCoarsePointerMobile() && settings.showMobilePill) {
       let dismissed = false;
       pillUi = await createShadowRootUi(ctx, {
-        name: 'inkline-mobile-pill',
+        name: 'gauge-mobile-pill',
         position: 'inline',
         anchor: 'body',
         onMount: (container) => {

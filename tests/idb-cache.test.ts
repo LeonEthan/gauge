@@ -37,7 +37,7 @@ describe('Content-Addressed IndexedDB TranslationCache', () => {
 
   it('stores, retrieves, expires, reports stats, and clears entries', async () => {
     const cache = new TranslationCache({
-      dbName: `inkline_test_${Date.now()}_${Math.random().toString(36).slice(2)}`,
+      dbName: `gauge_test_${Date.now()}_${Math.random().toString(36).slice(2)}`,
       ttlMs: 1000,
     });
 

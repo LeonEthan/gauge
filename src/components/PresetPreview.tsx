@@ -142,12 +142,12 @@ export const PresetPreview: React.FC<PresetPreviewProps> = ({
           )}
 
           <span
-            className="inkline-translation"
-            data-inkline-translation="true"
-            data-inkline-preset={preset}
-            data-inkline-theme={surface}
-            data-inkline-mode={displayMode}
-            data-inkline-solo={displayMode === 'translated-only' ? 'true' : undefined}
+            className="gauge-translation"
+            data-gauge-translation="true"
+            data-gauge-preset={preset}
+            data-gauge-theme={surface}
+            data-gauge-mode={displayMode}
+            data-gauge-solo={displayMode === 'translated-only' ? 'true' : undefined}
           >
             净室翻译引擎完整保留行内{' '}
             <code>IntersectionObserver</code>{' '}

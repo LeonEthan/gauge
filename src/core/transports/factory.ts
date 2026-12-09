@@ -1,4 +1,4 @@
-import type { InklineSettings, TransportId } from '../types';
+import type { GaugeSettings, TransportId } from '../types';
 import { ChromeBuiltinTransport } from './builtin-transport';
 import type { TranslationTransport } from './interface';
 import { isNativeMessagingSupported, NativeBridgeTransport } from './native-transport';
@@ -45,7 +45,7 @@ export function detectRuntimeCapabilities(): RuntimeCapabilities {
 }
 
 export function createTransport(
-  settings: InklineSettings,
+  settings: GaugeSettings,
   options?: {
     overrideId?: TransportId;
     fetchImpl?: FetchLike;

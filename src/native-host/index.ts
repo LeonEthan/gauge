@@ -180,7 +180,7 @@ const isDirectExecution =
 
 if (isDirectExecution) {
   if (process.argv.includes('--version')) {
-    process.stdout.write(`inkline-host ${NATIVE_HOST_VERSION}\n`);
+    process.stdout.write(`gauge-host ${NATIVE_HOST_VERSION}\n`);
     process.exit(0);
   }
   void startNativeHostLoop({

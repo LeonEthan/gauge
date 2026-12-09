@@ -14,8 +14,8 @@ export class OpenRouterOAuthTransport extends OpenAICompatibleTransport {
         apiKey: oauthConfig.apiKey,
         model: oauthConfig.model,
         headers: {
-          'HTTP-Referer': 'https://inkline.open-translator.dev',
-          'X-Title': 'Inkline Bilingual Translator',
+          'HTTP-Referer': 'https://gauge.open-translator.dev',
+          'X-Title': 'Gauge Bilingual Translator',
         },
         temperature: 0.2,
       },

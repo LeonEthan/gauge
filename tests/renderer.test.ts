@@ -30,13 +30,13 @@ describe('InterlinearRenderer, Contrast Detection & 100% Lossless Restore', () =
     renderer.renderTranslation(td1, encodeInlineMarkup(td1), '单元格描述文本。');
 
     // Bilingual mode: both original and translated nodes coexist
-    expect(p1.querySelector('[data-inkline-translation="true"]')?.textContent).toBe('仔细阅读 指南。');
+    expect(p1.querySelector('[data-gauge-translation="true"]')?.textContent).toBe('仔细阅读 指南。');
     expect(p1.textContent).toContain('Read the guide carefully.');
-    expect(li1.querySelector('[data-inkline-translation="true"]')?.getAttribute('data-inkline-preset')).toBe('hairline');
+    expect(li1.querySelector('[data-gauge-translation="true"]')?.getAttribute('data-gauge-preset')).toBe('hairline');
 
     // Instant preset switch
     renderer.setPreset('tinted');
-    expect(p1.querySelector('[data-inkline-translation="true"]')?.getAttribute('data-inkline-preset')).toBe('tinted');
+    expect(p1.querySelector('[data-gauge-translation="true"]')?.getAttribute('data-gauge-preset')).toBe('tinted');
 
     // Switch to translated-only: original text hidden, only translation visible
     renderer.setDisplayMode('translated-only');
@@ -55,7 +55,7 @@ describe('InterlinearRenderer, Contrast Detection & 100% Lossless Restore', () =
 
     // 100% lossless HTML restoration
     expect(document.body.innerHTML).toBe(originalHtml);
-    expect(document.querySelectorAll('[data-inkline-translation]')).toHaveLength(0);
+    expect(document.querySelectorAll('[data-gauge-translation]')).toHaveLength(0);
 
     // Original node identity and event listener are 100% preserved
     const restoredLink = document.getElementById('orig-link')!;

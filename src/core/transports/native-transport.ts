@@ -7,7 +7,7 @@ import type {
 } from '../types';
 import { TransportError, type TranslationTransport } from './interface';
 
-export const NATIVE_HOST_NAME = 'dev.inkline.agent';
+export const NATIVE_HOST_NAME = 'dev.gauge.agent';
 
 export interface NativeHostRequest {
   id: string;

@@ -1,14 +1,14 @@
 param(
   [string]$ExtensionId = "",
-  [string]$FirefoxId = "inkline@open-translator.dev"
+  [string]$FirefoxId = "gauge@open-translator.dev"
 )
 
 $ErrorActionPreference = "Stop"
 
-$HostName = "dev.inkline.agent"
+$HostName = "dev.gauge.agent"
 $RootDir = (Resolve-Path (Join-Path $PSScriptRoot "..")).Path
-$HostCmd = Join-Path $RootDir "dist\native-host\inkline-host.cmd"
-$ManifestDir = Join-Path $env:LOCALAPPDATA "Inkline\NativeMessagingHosts"
+$HostCmd = Join-Path $RootDir "dist\native-host\gauge-host.cmd"
+$ManifestDir = Join-Path $env:LOCALAPPDATA "Gauge\NativeMessagingHosts"
 
 if (-not (Test-Path $HostCmd)) {
   Write-Host "Building native host first..."
@@ -23,7 +23,7 @@ if ($ExtensionId -ne "") {
   $ChromiumManifest = Join-Path $ManifestDir "$HostName.chromium.json"
   $chromiumObj = @{
     name            = $HostName
-    description     = "Inkline Local CLI Agent Bridge"
+    description     = "Gauge Local CLI Agent Bridge"
     path            = $HostCmd
     type            = "stdio"
     allowed_origins = @("chrome-extension://$ExtensionId/")
@@ -45,7 +45,7 @@ if ($ExtensionId -ne "") {
 $FirefoxManifest = Join-Path $ManifestDir "$HostName.firefox.json"
 $firefoxObj = @{
   name               = $HostName
-  description        = "Inkline Local CLI Agent Bridge"
+  description        = "Gauge Local CLI Agent Bridge"
   path               = $HostCmd
   type               = "stdio"
   allowed_extensions = @($FirefoxId)
@@ -57,4 +57,4 @@ New-Item -Path $ffRegKey -Force | Out-Null
 Set-ItemProperty -Path $ffRegKey -Name "(Default)" -Value $FirefoxManifest
 Write-Host "Registered Firefox registry key: $ffRegKey"
 
-Write-Host "Inkline Native Messaging Host installation complete."
+Write-Host "Gauge Native Messaging Host installation complete."

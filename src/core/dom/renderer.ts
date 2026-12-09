@@ -52,16 +52,16 @@ export class InterlinearRenderer {
     const doc = host.ownerDocument ?? document;
     const placement = choosePlacement(host);
     const transEl = doc.createElement('span');
-    transEl.className = 'inkline-translation inkline-loading';
-    transEl.setAttribute('data-inkline-translation', 'true');
-    transEl.setAttribute('data-inkline-preset', this.preset);
-    transEl.setAttribute('data-inkline-theme', detectHostTheme(host));
-    transEl.setAttribute('data-inkline-mode', this.displayMode);
+    transEl.className = 'gauge-translation gauge-loading';
+    transEl.setAttribute('data-gauge-translation', 'true');
+    transEl.setAttribute('data-gauge-preset', this.preset);
+    transEl.setAttribute('data-gauge-theme', detectHostTheme(host));
+    transEl.setAttribute('data-gauge-mode', this.displayMode);
     transEl.setAttribute('translate', 'no');
     transEl.setAttribute('aria-busy', 'true');
 
     const dot = doc.createElement('span');
-    dot.className = 'inkline-loading-bar';
+    dot.className = 'gauge-loading-bar';
     transEl.appendChild(dot);
 
     if (placement === 'inside') {
@@ -90,8 +90,8 @@ export class InterlinearRenderer {
     if (!entry) {
       const placement = choosePlacement(host);
       const transEl = doc.createElement('span');
-      transEl.className = 'inkline-translation';
-      transEl.setAttribute('data-inkline-translation', 'true');
+      transEl.className = 'gauge-translation';
+      transEl.setAttribute('data-gauge-translation', 'true');
       transEl.setAttribute('translate', 'no');
       if (placement === 'inside') {
         host.appendChild(transEl);
@@ -108,11 +108,11 @@ export class InterlinearRenderer {
       this.entries.set(host, entry);
     }
 
-    entry.transEl.classList.remove('inkline-loading');
+    entry.transEl.classList.remove('gauge-loading');
     entry.transEl.removeAttribute('aria-busy');
-    entry.transEl.setAttribute('data-inkline-preset', this.preset);
-    entry.transEl.setAttribute('data-inkline-theme', detectHostTheme(host));
-    entry.transEl.setAttribute('data-inkline-mode', this.displayMode);
+    entry.transEl.setAttribute('data-gauge-preset', this.preset);
+    entry.transEl.setAttribute('data-gauge-theme', detectHostTheme(host));
+    entry.transEl.setAttribute('data-gauge-mode', this.displayMode);
 
     // Pure-DOM replacement (zero innerHTML)
     const frag = decodeToFragment(translatedText, encoded, doc);
@@ -138,17 +138,17 @@ export class InterlinearRenderer {
   setPreset(preset: TypographyPreset): void {
     this.preset = preset;
     for (const entry of this.entries.values()) {
-      entry.transEl.setAttribute('data-inkline-preset', preset);
+      entry.transEl.setAttribute('data-gauge-preset', preset);
     }
   }
 
   private applyModeToEntry(entry: RenderedBlockEntry, mode: DisplayMode): void {
     const { host, transEl } = entry;
-    transEl.setAttribute('data-inkline-mode', mode);
+    transEl.setAttribute('data-gauge-mode', mode);
 
     if (entry.placement === 'inside') {
       if (mode === 'translated-only') {
-        if (!entry.savedOriginals && !transEl.classList.contains('inkline-loading')) {
+        if (!entry.savedOriginals && !transEl.classList.contains('gauge-loading')) {
           const doc = host.ownerDocument ?? document;
           const frag = doc.createDocumentFragment();
           const children = Array.from(host.childNodes);
@@ -159,13 +159,13 @@ export class InterlinearRenderer {
           }
           entry.savedOriginals = frag;
         }
-        transEl.setAttribute('data-inkline-solo', 'true');
+        transEl.setAttribute('data-gauge-solo', 'true');
       } else {
         if (entry.savedOriginals) {
           host.insertBefore(entry.savedOriginals, transEl);
           entry.savedOriginals = null;
         }
-        transEl.removeAttribute('data-inkline-solo');
+        transEl.removeAttribute('data-gauge-solo');
       }
     } else {
       const htmlHost = host as HTMLElement;
@@ -174,13 +174,13 @@ export class InterlinearRenderer {
           entry.prevHostDisplay = htmlHost.style.display;
         }
         htmlHost.style.display = 'none';
-        transEl.setAttribute('data-inkline-solo', 'true');
+        transEl.setAttribute('data-gauge-solo', 'true');
       } else {
         if (entry.prevHostDisplay !== null) {
           htmlHost.style.display = entry.prevHostDisplay;
           entry.prevHostDisplay = null;
         }
-        transEl.removeAttribute('data-inkline-solo');
+        transEl.removeAttribute('data-gauge-solo');
       }
     }
   }

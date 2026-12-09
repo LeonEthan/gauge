@@ -1,8 +1,8 @@
-# Inkline · 墨线双语网页翻译
+# Gauge · 双语网页翻译
 
 [![License](https://img.shields.io/badge/License-Apache--2.0-c84426.svg)](./LICENSE)
 
-**Inkline（墨线）** 是一款基于 **Apache-2.0 协议** 独立净室实现的开源极简双语网页翻译应用。遵循克制的纸墨编辑部审美与「零干扰阅读」哲学：
+**Gauge** 是一款基于 **Apache-2.0 协议** 独立净室实现的开源极简双语网页翻译应用。遵循克制的纸墨编辑部审美与「零干扰阅读」哲学：
 
 - **桌面端页面零悬浮元素**：无悬浮球、无划词气泡、无广告、零遥测、无自托管后端；通过工具栏 Popup 或 `Alt+T` 一键翻译与一键 **100% 无损复原** DOM。
 - **移动端无障碍覆盖**：仅在触控屏（`pointer: coarse`）通过 Shadow DOM 渲染一枚可关闭的单手轻胶囊，并提供 Firefox for Android、iOS Safari Web Extension 及通用移动端 Userscript 三种形态。
@@ -29,8 +29,8 @@ npm run verify
 | `npm run build:chrome` | `.output/chrome-mv3/` | Chrome / Edge / Brave / Arc |
 | `npm run build:firefox` | `.output/firefox-mv3/` | Firefox Desktop & Firefox for Android |
 | `npm run build:safari` | `.output/safari-mv3/` | macOS & iOS Safari Web Extension |
-| `npm run build:userscript` | `dist/inkline.user.js` | iOS (Stay / Userscripts) · Android (Tampermonkey / Violentmonkey / Via) |
-| `npm run build:native-host` | `dist/native-host/inkline-host` | 桌面 Local CLI Agent 桥接器（Native Messaging Host） |
+| `npm run build:userscript` | `dist/gauge.user.js` | iOS (Stay / Userscripts) · Android (Tampermonkey / Violentmonkey / Via) |
+| `npm run build:native-host` | `dist/native-host/gauge-host` | 桌面 Local CLI Agent 桥接器（Native Messaging Host） |
 
 ---
 
@@ -52,16 +52,16 @@ npm run verify
    ```bash
    bash scripts/package-safari.sh
    ```
-2. 脚本会先构建 `.output/safari-mv3/`，随后调用 `xcrun safari-web-extension-converter` 生成包含 macOS 与 iOS Target 的 Xcode 工程 `xcode-safari/Inkline/Inkline.xcodeproj`。
-3. 在 Xcode 中配置签名团队并运行，随后在 Safari 设置 → 扩展中启用 **Inkline**。
+2. 脚本会先构建 `.output/safari-mv3/`，随后调用 `xcrun safari-web-extension-converter` 生成包含 macOS 与 iOS Target 的 Xcode 工程 `xcode-safari/Gauge/Gauge.xcodeproj`。
+3. 在 Xcode 中配置签名团队并运行，随后在 Safari 设置 → 扩展中启用 **Gauge**。
 
 ### 4. 移动端通用 Userscript（iOS / Android）
 由于 iOS/Android 版 Chrome 不支持 WebExtensions，可直接使用复用同一套核心 DOM 引擎与 IndexedDB 缓存的 Userscript：
-1. 运行 `npm run build:userscript` 生成 `dist/inkline.user.js`。
+1. 运行 `npm run build:userscript` 生成 `dist/gauge.user.js`。
 2. 导入至移动端脚本管理器：
    - **iOS Safari**：[Stay](https://apps.apple.com/app/stay-for-safari/id1591620171) 或 [Userscripts](https://apps.apple.com/app/userscripts/id1463298887)
    - **Android**：Tampermonkey / Violentmonkey（搭配 Kiwi / Lemur / Firefox）或 Via 浏览器
-3. 在任意网页点击右下角轻胶囊的 `⚙` 图标（或通过脚本管理器菜单「Inkline: 打开设置」）填入 OpenAI-Compatible API 配置即可使用。
+3. 在任意网页点击右下角轻胶囊的 `⚙` 图标（或通过脚本管理器菜单「Gauge: 打开设置」）填入 OpenAI-Compatible API 配置即可使用。
 
 ---
 

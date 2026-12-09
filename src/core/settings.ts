@@ -1,7 +1,7 @@
 import { z } from 'zod';
-import type { InklineSettings, OpenAICompatConfig } from './types';
+import type { GaugeSettings, OpenAICompatConfig } from './types';
 
-export const SETTINGS_STORAGE_KEY = 'inkline:settings:v1';
+export const SETTINGS_STORAGE_KEY = 'gauge:settings:v1';
 
 export const OAuthConfigSchema = z.object({
   provider: z.literal('openrouter').default('openrouter'),
@@ -38,7 +38,7 @@ export const OpenAICompatConfigSchema = z.object({
   temperature: z.number().min(0).max(1.5).default(0.2),
 });
 
-export const InklineSettingsSchema = z.object({
+export const GaugeSettingsSchema = z.object({
   activeTransport: z.enum(['oauth', 'native', 'builtin', 'openai']).default('builtin'),
   sourceLang: z.string().default('auto'),
   targetLang: z.string().default('zh-CN'),
@@ -53,7 +53,7 @@ export const InklineSettingsSchema = z.object({
   openai: OpenAICompatConfigSchema.default({}),
 });
 
-export const DEFAULT_SETTINGS: InklineSettings = InklineSettingsSchema.parse({});
+export const DEFAULT_SETTINGS: GaugeSettings = GaugeSettingsSchema.parse({});
 
 /**
  * Flexible Zod schema for pasting JSON configuration into the OpenAI-Compatible panel.
@@ -163,13 +163,13 @@ export const OPENROUTER_MODELS = [
   { id: 'deepseek/deepseek-chat-v3-0324', label: 'DeepSeek V3' },
 ];
 
-export async function loadSettings(): Promise<InklineSettings> {
+export async function loadSettings(): Promise<GaugeSettings> {
   try {
     if (typeof chrome !== 'undefined' && chrome.storage?.local) {
       const result = await chrome.storage.local.get(SETTINGS_STORAGE_KEY);
       const raw = result[SETTINGS_STORAGE_KEY];
       if (raw && typeof raw === 'object') {
-        const parsed = InklineSettingsSchema.safeParse(raw);
+        const parsed = GaugeSettingsSchema.safeParse(raw);
         if (parsed.success) return parsed.data;
       }
       return DEFAULT_SETTINGS;
@@ -182,7 +182,7 @@ export async function loadSettings(): Promise<InklineSettings> {
     if (typeof localStorage !== 'undefined') {
       const text = localStorage.getItem(SETTINGS_STORAGE_KEY);
       if (text) {
-        const parsed = InklineSettingsSchema.safeParse(JSON.parse(text));
+        const parsed = GaugeSettingsSchema.safeParse(JSON.parse(text));
         if (parsed.success) return parsed.data;
       }
     }
@@ -193,9 +193,9 @@ export async function loadSettings(): Promise<InklineSettings> {
   return DEFAULT_SETTINGS;
 }
 
-export async function saveSettings(partial: Partial<InklineSettings>): Promise<InklineSettings> {
+export async function saveSettings(partial: Partial<GaugeSettings>): Promise<GaugeSettings> {
   const current = await loadSettings();
-  const merged = InklineSettingsSchema.parse({
+  const merged = GaugeSettingsSchema.parse({
     ...current,
     ...partial,
     oauth: { ...current.oauth, ...(partial.oauth ?? {}) },
@@ -213,13 +213,13 @@ export async function saveSettings(partial: Partial<InklineSettings>): Promise<I
   return merged;
 }
 
-export function subscribeSettings(listener: (settings: InklineSettings) => void): () => void {
+export function subscribeSettings(listener: (settings: GaugeSettings) => void): () => void {
   if (typeof chrome !== 'undefined' && chrome.storage?.onChanged) {
     const handler = (changes: Record<string, chrome.storage.StorageChange>, area: string) => {
       if (area !== 'local') return;
       const change = changes[SETTINGS_STORAGE_KEY];
       if (!change?.newValue) return;
-      const parsed = InklineSettingsSchema.safeParse(change.newValue);
+      const parsed = GaugeSettingsSchema.safeParse(change.newValue);
       if (parsed.success) listener(parsed.data);
     };
     chrome.storage.onChanged.addListener(handler);

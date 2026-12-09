@@ -1,5 +1,5 @@
 /**
- * Inkline Universal Userscript Entry
+ * Gauge Universal Userscript Entry
  * Reuses the exact same PageTranslator DOM engine, inline markup codec,
  * adaptive pacer, batch queue, and IndexedDB cache for iOS (Stay / Userscripts)
  * and Android (Tampermonkey / Violentmonkey / Via).
@@ -7,10 +7,10 @@
 import { TranslationCache } from '../core/cache/idb-cache';
 import { PageTranslator, type BatchTranslateDelegate } from '../core/engine/page-translator';
 import { LANGUAGES } from '../core/languages';
-import { DEFAULT_SETTINGS, InklineSettingsSchema, SETTINGS_STORAGE_KEY } from '../core/settings';
+import { DEFAULT_SETTINGS, GaugeSettingsSchema, SETTINGS_STORAGE_KEY } from '../core/settings';
 import { ChromeBuiltinTransport } from '../core/transports/builtin-transport';
 import { OpenAICompatibleTransport, type FetchLike } from '../core/transports/openai-transport';
-import type { DisplayMode, InklineSettings, TypographyPreset } from '../core/types';
+import type { DisplayMode, GaugeSettings, TypographyPreset } from '../core/types';
 import interlinearCss from '../styles/interlinear.css?raw';
 
 declare const GM_xmlhttpRequest:
@@ -84,14 +84,14 @@ function createGmFetch(): FetchLike {
     });
 }
 
-function loadUserscriptSettings(): InklineSettings {
+function loadUserscriptSettings(): GaugeSettings {
   try {
     const raw =
       typeof GM_getValue === 'function'
         ? GM_getValue(SETTINGS_STORAGE_KEY, '')
         : localStorage.getItem(SETTINGS_STORAGE_KEY) ?? '';
     if (raw) {
-      const parsed = InklineSettingsSchema.safeParse(JSON.parse(raw));
+      const parsed = GaugeSettingsSchema.safeParse(JSON.parse(raw));
       if (parsed.success) return parsed.data;
     }
   } catch {
@@ -100,7 +100,7 @@ function loadUserscriptSettings(): InklineSettings {
   return { ...DEFAULT_SETTINGS, activeTransport: 'openai' };
 }
 
-function saveUserscriptSettings(next: InklineSettings): void {
+function saveUserscriptSettings(next: GaugeSettings): void {
   const serialized = JSON.stringify(next);
   try {
     if (typeof GM_setValue === 'function') {
@@ -118,9 +118,9 @@ function saveUserscriptSettings(next: InklineSettings): void {
 }
 
 function injectInterlinearStyles(): void {
-  if (document.getElementById('inkline-interlinear-style')) return;
+  if (document.getElementById('gauge-interlinear-style')) return;
   const style = document.createElement('style');
-  style.id = 'inkline-interlinear-style';
+  style.id = 'gauge-interlinear-style';
   style.textContent = interlinearCss;
   (document.head ?? document.documentElement).appendChild(style);
 }
@@ -132,7 +132,7 @@ function isInputFocused(): boolean {
   return tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || (el as HTMLElement).isContentEditable;
 }
 
-function buildDelegate(settings: InklineSettings, gmFetch: FetchLike): BatchTranslateDelegate {
+function buildDelegate(settings: GaugeSettings, gmFetch: FetchLike): BatchTranslateDelegate {
   if (settings.activeTransport === 'builtin') {
     const builtin = new ChromeBuiltinTransport();
     return {
@@ -162,8 +162,8 @@ function buildDelegate(settings: InklineSettings, gmFetch: FetchLike): BatchTran
 
 function mountSettingsDrawer(
   shadow: ShadowRoot,
-  getSettings: () => InklineSettings,
-  onSave: (next: InklineSettings) => void,
+  getSettings: () => GaugeSettings,
+  onSave: (next: GaugeSettings) => void,
   cache: TranslationCache
 ): () => void {
   let backdrop: HTMLDivElement | null = null;
@@ -180,7 +180,7 @@ function mountSettingsDrawer(
       'width:100%;max-width:360px;background:#faf7f2;color:#1c1917;border-radius:12px;border:1px solid #e4ddd0;padding:16px;box-shadow:0 16px 40px rgba(0,0,0,0.28);font-size:13px;';
 
     const title = document.createElement('div');
-    title.textContent = 'Inkline 墨线 · Userscript 设置';
+    title.textContent = 'Gauge · Userscript 设置';
     title.style.cssText = 'font-weight:600;font-size:15px;margin-bottom:12px;';
     card.appendChild(title);
 
@@ -277,7 +277,7 @@ function mountSettingsDrawer(
     saveBtn.style.cssText =
       'padding:7px 14px;border-radius:7px;border:none;background:#c84426;color:#fff;cursor:pointer;font-weight:500;font-size:12px;';
     saveBtn.onclick = () => {
-      const updated: InklineSettings = {
+      const updated: GaugeSettings = {
         ...cfg,
         activeTransport: 'openai',
         targetLang: langSelect.value,
@@ -306,8 +306,8 @@ function mountSettingsDrawer(
 
 function bootstrap(): void {
   if (typeof window === 'undefined' || typeof document === 'undefined') return;
-  if ((window as unknown as Record<string, boolean>).__INKLINE_USERSCRIPT_LOADED__) return;
-  (window as unknown as Record<string, boolean>).__INKLINE_USERSCRIPT_LOADED__ = true;
+  if ((window as unknown as Record<string, boolean>).__GAUGE_USERSCRIPT_LOADED__) return;
+  (window as unknown as Record<string, boolean>).__GAUGE_USERSCRIPT_LOADED__ = true;
 
   injectInterlinearStyles();
 
@@ -325,8 +325,8 @@ function bootstrap(): void {
 
   // Shadow host for settings drawer & mobile-only touch pill
   const host = document.createElement('div');
-  host.id = 'inkline-userscript-root';
-  host.setAttribute('data-inkline-ignore', 'true');
+  host.id = 'gauge-userscript-root';
+  host.setAttribute('data-gauge-ignore', 'true');
   const shadow = host.attachShadow({ mode: 'open' });
   (document.body ?? document.documentElement).appendChild(host);
 
@@ -344,15 +344,15 @@ function bootstrap(): void {
 
   // Register Userscript menu commands
   if (typeof GM_registerMenuCommand === 'function') {
-    GM_registerMenuCommand('Inkline: 翻译此页 / 恢复原文 (Alt+T)', () => translator.toggle());
-    GM_registerMenuCommand('Inkline: 切换 双语对照 / 仅译文', () => {
+    GM_registerMenuCommand('Gauge: 翻译此页 / 恢复原文 (Alt+T)', () => translator.toggle());
+    GM_registerMenuCommand('Gauge: 切换 双语对照 / 仅译文', () => {
       const nextMode: DisplayMode =
         settings.displayMode === 'bilingual' ? 'translated-only' : 'bilingual';
       settings = { ...settings, displayMode: nextMode };
       saveUserscriptSettings(settings);
       translator.setDisplayMode(nextMode);
     });
-    GM_registerMenuCommand('Inkline: 打开设置', openSettings);
+    GM_registerMenuCommand('Gauge: 打开设置', openSettings);
   }
 
   // Alt+T keyboard shortcut (input-safe)

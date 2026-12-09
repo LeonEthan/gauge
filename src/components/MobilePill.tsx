@@ -94,7 +94,7 @@ export const MobilePill: React.FC<MobilePillProps> = ({
       <button
         type="button"
         onClick={onDismiss}
-        aria-label="Hide Inkline pill"
+        aria-label="Hide Gauge pill"
         style={{
           border: 'none',
           background: 'transparent',

@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 /**
  * Pure Node.js PNG & SVG icon generator (zero native deps).
- * Renders the Inkline editorial paper-and-vermilion-hairline brand icon
+ * Renders the Gauge editorial paper-and-vermilion-hairline brand icon
  * at 16, 32, 48, 96, and 128 px into public/icon/.
  */
 import fs from 'node:fs';
