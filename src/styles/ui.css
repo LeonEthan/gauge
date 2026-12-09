@@ -1,0 +1,116 @@
+@import 'tailwindcss';
+
+:root {
+  --paper: #faf7f2;
+  --paper-elevated: #ffffff;
+  --paper-subtle: #f2ede4;
+  --ink: #1c1917;
+  --ink-secondary: #57534e;
+  --ink-muted: #78716c;
+  --hairline: #e4ddd0;
+  --vermilion: #c84426;
+  --vermilion-hover: #ae381d;
+  --vermilion-soft: rgba(200, 68, 38, 0.09);
+  --ok: #2e7d52;
+  --warn: #b45309;
+  --danger: #b91c1c;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --paper: #161514;
+    --paper-elevated: #1f1d1b;
+    --paper-subtle: #282522;
+    --ink: #f4f1ea;
+    --ink-secondary: #bdb6aa;
+    --ink-muted: #8f877b;
+    --hairline: #322e2a;
+    --vermilion: #e46a4d;
+    --vermilion-hover: #f07b5e;
+    --vermilion-soft: rgba(228, 106, 77, 0.14);
+    --ok: #4ade80;
+    --warn: #fbbf24;
+    --danger: #f87171;
+  }
+}
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  background-color: var(--paper);
+  color: var(--ink);
+  font-family:
+    'Inter',
+    -apple-system,
+    BlinkMacSystemFont,
+    'PingFang SC',
+    'Hiragino Sans GB',
+    'Noto Sans SC',
+    sans-serif;
+  -webkit-font-smoothing: antialiased;
+}
+
+.font-editorial {
+  font-family:
+    'Georgia',
+    'Iowan Old Style',
+    'Songti SC',
+    'Noto Serif SC',
+    serif;
+}
+
+.ink-card {
+  background-color: var(--paper-elevated);
+  border: 1px solid var(--hairline);
+  border-radius: 10px;
+}
+
+.ink-input {
+  background-color: var(--paper);
+  border: 1px solid var(--hairline);
+  color: var(--ink);
+  border-radius: 7px;
+  transition: border-color 140ms ease;
+}
+
+.ink-input:focus {
+  outline: none;
+  border-color: var(--vermilion);
+}
+
+.ink-btn-primary {
+  background-color: var(--vermilion);
+  color: #ffffff;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: background-color 140ms ease, opacity 140ms ease;
+}
+
+.ink-btn-primary:hover:not(:disabled) {
+  background-color: var(--vermilion-hover);
+}
+
+.ink-btn-primary:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.ink-btn-secondary {
+  background-color: var(--paper-elevated);
+  color: var(--ink);
+  border: 1px solid var(--hairline);
+  border-radius: 8px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: border-color 140ms ease, background-color 140ms ease;
+}
+
+.ink-btn-secondary:hover:not(:disabled) {
+  border-color: var(--ink-muted);
+  background-color: var(--paper-subtle);
+}

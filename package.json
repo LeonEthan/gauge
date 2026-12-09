@@ -1,0 +1,45 @@
+{
+  "name": "inkline-translator",
+  "version": "1.0.0",
+  "private": true,
+  "license": "Apache-2.0",
+  "description": "Clean-room open-source minimalist bilingual web translator with pluggable auth transports and cross-platform delivery.",
+  "type": "module",
+  "scripts": {
+    "dev": "wxt",
+    "dev:firefox": "wxt -b firefox",
+    "icons": "node scripts/generate-icons.mjs",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "build:chrome": "wxt build -b chrome --mv3",
+    "build:firefox": "wxt build -b firefox --mv3",
+    "build:safari": "wxt build -b safari --mv3",
+    "build:userscript": "node scripts/build-userscript.mjs",
+    "build:native-host": "node scripts/build-native-host.mjs",
+    "smoke:native-host": "node scripts/smoke-native-host.mjs",
+    "build:all": "npm run icons && npm run build:chrome && npm run build:firefox && npm run build:safari && npm run build:userscript && npm run build:native-host",
+    "verify": "npm run typecheck && npm run test && npm run build:all && npm run smoke:native-host"
+  },
+  "dependencies": {
+    "lucide-react": "^0.511.0",
+    "react": "^19.1.0",
+    "react-dom": "^19.1.0",
+    "zod": "^3.25.0"
+  },
+  "devDependencies": {
+    "@tailwindcss/vite": "^4.1.8",
+    "@types/chrome": "^0.0.328",
+    "@types/node": "^22.15.0",
+    "@types/react": "^19.1.6",
+    "@types/react-dom": "^19.1.5",
+    "@wxt-dev/module-react": "^1.1.3",
+    "esbuild": "^0.28.0",
+    "fake-indexeddb": "^6.0.1",
+    "jsdom": "^26.1.0",
+    "tailwindcss": "^4.1.8",
+    "typescript": "^5.8.3",
+    "vitest": "^4.0.0",
+    "wxt": "^0.20.7"
+  }
+}
