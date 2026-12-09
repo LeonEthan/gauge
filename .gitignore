@@ -1,0 +1,8 @@
+node_modules/
+.wxt/
+.output/
+dist/
+coverage/
+*.tsbuildinfo
+.DS_Store
+xcode-safari/
