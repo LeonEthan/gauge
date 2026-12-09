@@ -1,8 +1,9 @@
-import { PassThrough } from 'node:stream';
+import { PassThrough, Writable } from 'node:stream';
 import { describe, expect, it } from 'vitest';
 import { encodeNativeMessage, NativeMessageDecoder } from '../src/native-host/framing';
 import { buildCliInvocation } from '../src/native-host/cli-presets';
 import { startNativeHostLoop } from '../src/native-host/index';
+import { buildSanitizedEnv } from '../src/native-host/runner';
 import type { NativeHostResponse } from '../src/core/transports/native-transport';
 
 describe('Native Messaging Framing, CLI Security Invariants & Graceful Drain', () => {
@@ -45,6 +46,8 @@ describe('Native Messaging Framing, CLI Security Invariants & Graceful Drain', (
     expect(claudeSpec.args).toContain('-p');
     expect(claudeSpec.args).toContain('--tools');
     expect(claudeSpec.args[claudeSpec.args.indexOf('--tools') + 1]).toBe('');
+    expect(claudeSpec.args).toContain('--strict-mcp-config');
+    expect(claudeSpec.args).toContain('--disable-slash-commands');
     expect(claudeSpec.args).toContain('--no-session-persistence');
     // Untrusted webpage text MUST NEVER appear in argv
     expect(claudeSpec.args.join(' ')).not.toContain('rm -rf');
@@ -65,6 +68,8 @@ describe('Native Messaging Framing, CLI Security Invariants & Graceful Drain', (
     expect(codexSpec.args).toContain('--sandbox');
     expect(codexSpec.args[codexSpec.args.indexOf('--sandbox') + 1]).toBe('read-only');
     expect(codexSpec.args).toContain('--ephemeral');
+    expect(codexSpec.args).toContain('--skip-git-repo-check');
+    expect(codexSpec.args).toContain('--ignore-user-config');
     expect(codexSpec.args.join(' ')).not.toContain('rm -rf');
 
     const geminiSpec = buildCliInvocation({
@@ -148,5 +153,73 @@ describe('Native Messaging Framing, CLI Security Invariants & Graceful Drain', (
     const responses = decoder.push(Buffer.concat(outChunks)) as NativeHostResponse[];
     expect(responses).toHaveLength(2);
     expect(responses.map((r) => r.id).sort()).toEqual(['fast-2', 'slow-1']);
+  });
+
+  it('strips unrelated host secrets in buildSanitizedEnv and keeps provider auth vars', () => {
+    const fakeEnv = {
+      PATH: '/usr/bin',
+      HOME: '/Users/tester',
+      ANTHROPIC_API_KEY: 'sk-ant-123',
+      OPENAI_API_KEY: 'sk-oai-123',
+      AWS_SECRET_ACCESS_KEY: 'aws-top-secret',
+      GITHUB_TOKEN: 'ghp_secret',
+      DATABASE_URL: 'postgres://secret',
+    };
+
+    const claudeEnv = buildSanitizedEnv('claude', fakeEnv);
+    expect(claudeEnv.ANTHROPIC_API_KEY).toBe('sk-ant-123');
+    expect(claudeEnv.OPENAI_API_KEY).toBeUndefined();
+    expect(claudeEnv.AWS_SECRET_ACCESS_KEY).toBeUndefined();
+    expect(claudeEnv.GITHUB_TOKEN).toBeUndefined();
+    expect(claudeEnv.DATABASE_URL).toBeUndefined();
+
+    const codexEnv = buildSanitizedEnv('codex', fakeEnv);
+    expect(codexEnv.OPENAI_API_KEY).toBe('sk-oai-123');
+    expect(codexEnv.ANTHROPIC_API_KEY).toBeUndefined();
+    expect(codexEnv.AWS_SECRET_ACCESS_KEY).toBeUndefined();
+  });
+
+  it('awaits slow stdout.write callbacks before exit and handles oversized (>1 MiB) responses cleanly', async () => {
+    const stdin = new PassThrough();
+    const outChunks: Buffer[] = [];
+    let writeCallbackCompleted = false;
+    let exitedBeforeWriteDone = false;
+
+    const slowStdout = new Writable({
+      write(chunk: Buffer, _enc, cb) {
+        outChunks.push(Buffer.from(chunk));
+        setTimeout(() => {
+          writeCallbackCompleted = true;
+          cb();
+        }, 35);
+      },
+    });
+
+    const loopDone = startNativeHostLoop({
+      stdin,
+      stdout: slowStdout,
+      exit: () => {
+        if (!writeCallbackCompleted) exitedBeforeWriteDone = true;
+      },
+      handler: async (req): Promise<NativeHostResponse> => ({
+        id: req.id,
+        ok: true,
+        // Exceed 1 MiB native messaging limit
+        translations: ['a'.repeat(1_200_000)],
+      }),
+    });
+
+    stdin.write(encodeNativeMessage({ id: 'oversize-1', type: 'translate' }));
+    stdin.end();
+    await loopDone;
+
+    expect(writeCallbackCompleted).toBe(true);
+    expect(exitedBeforeWriteDone).toBe(false);
+
+    const decoder = new NativeMessageDecoder();
+    const responses = decoder.push(Buffer.concat(outChunks)) as NativeHostResponse[];
+    expect(responses).toHaveLength(1);
+    expect(responses[0]?.ok).toBe(false);
+    expect(responses[0]?.error).toMatch(/exceeds/i);
   });
 });

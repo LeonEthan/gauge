@@ -98,7 +98,7 @@ export class AdaptivePacer {
   private inFlight = 0;
   private cooldownUntil = 0;
   private waiters: Array<() => void> = [];
-  private loaded = false;
+  private loadPromise: Promise<void> | null = null;
 
   constructor(options: AdaptivePacerOptions) {
     this.serviceSignature = options.serviceSignature;
@@ -114,17 +114,20 @@ export class AdaptivePacer {
   }
 
   async load(): Promise<void> {
-    if (this.loaded) return;
-    this.loaded = true;
-    const snap = await this.storage.get(this.serviceSignature);
-    if (!snap) return;
-    // Expire stale ceiling after 24h
-    const stale = Date.now() - snap.updatedAt > 24 * 3600_000;
-    if (stale) return;
-    this.cwnd = Math.max(this.minCwnd, Math.min(this.maxCwnd, snap.cwnd));
-    this.ssthresh = Math.max(this.minCwnd, Math.min(this.maxCwnd, snap.ssthresh));
-    this.lastCeiling = snap.lastCeiling;
-    this.successStreak = snap.successStreak;
+    if (!this.loadPromise) {
+      this.loadPromise = (async () => {
+        const snap = await this.storage.get(this.serviceSignature);
+        if (!snap) return;
+        // Expire stale ceiling after 24h
+        const stale = Date.now() - snap.updatedAt > 24 * 3600_000;
+        if (stale) return;
+        this.cwnd = Math.max(this.minCwnd, Math.min(this.maxCwnd, snap.cwnd));
+        this.ssthresh = Math.max(this.minCwnd, Math.min(this.maxCwnd, snap.ssthresh));
+        this.lastCeiling = snap.lastCeiling;
+        this.successStreak = snap.successStreak;
+      })();
+    }
+    return this.loadPromise;
   }
 
   private persist(): void {

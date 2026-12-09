@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
-import { BatchQueue } from '../src/core/engine/batch-queue';
-import { SegmentMismatchError } from '../src/core/transports/interface';
+import { BatchQueue, splitOversizedText } from '../src/core/engine/batch-queue';
+import { SegmentMismatchError, TransportError } from '../src/core/transports/interface';
 import { formatSegmentsPayload, parseSegmentsResponse } from '../src/core/transports/prompt';
 
 describe('BatchQueue Budgeting & Binary-Split Mismatch Recovery', () => {
@@ -76,5 +76,48 @@ describe('BatchQueue Budgeting & Binary-Split Mismatch Recovery', () => {
     expect(() => parseSegmentsResponse('<<<SEG:0>>>\n仅一条\n<<<END:0>>>', 2)).toThrow(
       SegmentMismatchError
     );
+  });
+
+  it('recovers via binary-split when receiving a serialized TransportError with code SEGMENT_MISMATCH (Port path)', async () => {
+    const queue = new BatchQueue({
+      maxItems: 4,
+      maxChars: 1000,
+      flushDelayMs: 5,
+      translateSegments: async (segments) => {
+        if (segments.length > 1) {
+          throw new TransportError('mismatch across port', 'SEGMENT_MISMATCH');
+        }
+        return segments.map((s) => `PORT:${s}`);
+      },
+    });
+
+    const out = await Promise.all([queue.enqueue('alpha'), queue.enqueue('beta')]);
+    expect(out).toEqual(['PORT:alpha', 'PORT:beta']);
+  });
+
+  it('splits oversized singletons within maxChars budget and rejects segments exceeding maxSingleItemChars', async () => {
+    const seenLengths: number[] = [];
+    const queue = new BatchQueue({
+      maxItems: 10,
+      maxChars: 40,
+      maxSingleItemChars: 200,
+      flushDelayMs: 5,
+      translateSegments: async (segments) => {
+        for (const s of segments) seenLengths.push(s.length);
+        return segments.map((s) => s.toUpperCase());
+      },
+    });
+
+    const longPara =
+      'First sentence is reasonably long here. Second sentence is also quite long here. Third sentence ends it.';
+    expect(splitOversizedText(longPara, 40).every((c) => c.length <= 40)).toBe(true);
+
+    const translated = await queue.enqueue(longPara);
+    expect(seenLengths.length).toBeGreaterThan(1);
+    expect(seenLengths.every((len) => len <= 40)).toBe(true);
+    expect(translated).toContain('FIRST SENTENCE');
+    expect(translated).toContain('THIRD SENTENCE');
+
+    await expect(queue.enqueue('x'.repeat(201))).rejects.toThrow(/maximum allowed length/i);
   });
 });

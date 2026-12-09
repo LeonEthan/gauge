@@ -7,7 +7,12 @@
 import { TranslationCache } from '../core/cache/idb-cache';
 import { PageTranslator, type BatchTranslateDelegate } from '../core/engine/page-translator';
 import { LANGUAGES } from '../core/languages';
-import { DEFAULT_SETTINGS, GaugeSettingsSchema, SETTINGS_STORAGE_KEY } from '../core/settings';
+import {
+  DEFAULT_SETTINGS,
+  GaugeSettingsSchema,
+  SETTINGS_STORAGE_KEY,
+  transitionOpenAIConfig,
+} from '../core/settings';
 import { ChromeBuiltinTransport } from '../core/transports/builtin-transport';
 import { OpenAICompatibleTransport, type FetchLike } from '../core/transports/openai-transport';
 import type { DisplayMode, GaugeSettings, TypographyPreset } from '../core/types';
@@ -84,36 +89,41 @@ function createGmFetch(): FetchLike {
     });
 }
 
+let privateStorageAvailable = true;
+
 function loadUserscriptSettings(): GaugeSettings {
+  if (typeof GM_getValue !== 'function') {
+    privateStorageAvailable = false;
+    return { ...DEFAULT_SETTINGS, activeTransport: 'openai' };
+  }
   try {
-    const raw =
-      typeof GM_getValue === 'function'
-        ? GM_getValue(SETTINGS_STORAGE_KEY, '')
-        : localStorage.getItem(SETTINGS_STORAGE_KEY) ?? '';
+    const raw = GM_getValue(SETTINGS_STORAGE_KEY, '');
     if (raw) {
       const parsed = GaugeSettingsSchema.safeParse(JSON.parse(raw));
       if (parsed.success) return parsed.data;
     }
   } catch {
-    // Fallback to defaults
+    privateStorageAvailable = false;
   }
   return { ...DEFAULT_SETTINGS, activeTransport: 'openai' };
 }
 
-function saveUserscriptSettings(next: GaugeSettings): void {
-  const serialized = JSON.stringify(next);
-  try {
-    if (typeof GM_setValue === 'function') {
-      GM_setValue(SETTINGS_STORAGE_KEY, serialized);
-      return;
-    }
-  } catch {
-    // Fallback
+/**
+ * Fail-closed storage: ONLY persists credentials via userscript-manager private
+ * GM_setValue storage, NEVER falling back to host-page localStorage.
+ */
+function saveUserscriptSettings(next: GaugeSettings): boolean {
+  if (typeof GM_setValue !== 'function') {
+    privateStorageAvailable = false;
+    return false;
   }
   try {
-    localStorage.setItem(SETTINGS_STORAGE_KEY, serialized);
+    GM_setValue(SETTINGS_STORAGE_KEY, JSON.stringify(next));
+    privateStorageAvailable = true;
+    return true;
   } catch {
-    // Ignore
+    privateStorageAvailable = false;
+    return false;
   }
 }
 
@@ -206,10 +216,37 @@ function mountSettingsDrawer(
 
     const apiKeyInput = document.createElement('input');
     apiKeyInput.type = 'password';
-    apiKeyInput.value = cfg.openai.apiKey;
-    apiKeyInput.placeholder = 'sk-...';
+    // Never prefill saved credentials into page DOM; leave empty to keep existing secret
+    apiKeyInput.value = '';
+    apiKeyInput.autocomplete = 'off';
+    apiKeyInput.placeholder = cfg.openai.apiKey
+      ? '已保存密钥（留空保持不变，输入新值可覆盖）'
+      : 'sk-...';
     apiKeyInput.style.cssText = inputStyle;
     makeField('API Key', apiKeyInput);
+
+    let clearExistingKey = false;
+    if (cfg.openai.apiKey) {
+      const clearRow = document.createElement('label');
+      clearRow.style.cssText =
+        'display:flex;align-items:center;gap:6px;font-size:11px;color:#78716c;margin:-6px 0 10px 0;cursor:pointer;';
+      const clearCheck = document.createElement('input');
+      clearCheck.type = 'checkbox';
+      clearCheck.onchange = () => {
+        clearExistingKey = clearCheck.checked;
+      };
+      clearRow.append(clearCheck, document.createTextNode('清除已保存的 API Key'));
+      card.appendChild(clearRow);
+    }
+
+    if (!privateStorageAvailable) {
+      const warn = document.createElement('div');
+      warn.textContent =
+        '提示：当前管理器未开放私密 GM 存储，密钥仅保留在本次页面内存中，不会写入网站 localStorage。';
+      warn.style.cssText =
+        'font-size:11px;color:#b45309;background:rgba(180,83,9,0.1);padding:6px 8px;border-radius:6px;margin-bottom:10px;';
+      card.appendChild(warn);
+    }
 
     const modelInput = document.createElement('input');
     modelInput.type = 'text';
@@ -277,17 +314,18 @@ function mountSettingsDrawer(
     saveBtn.style.cssText =
       'padding:7px 14px;border-radius:7px;border:none;background:#c84426;color:#fff;cursor:pointer;font-weight:500;font-size:12px;';
     saveBtn.onclick = () => {
+      const typedKey = apiKeyInput.value.trim();
+      const nextOpenAI = transitionOpenAIConfig(cfg.openai, {
+        baseUrl: baseUrlInput.value.trim() || cfg.openai.baseUrl,
+        apiKey: clearExistingKey ? '' : typedKey ? typedKey : undefined,
+        model: modelInput.value.trim() || cfg.openai.model,
+      });
       const updated: GaugeSettings = {
         ...cfg,
         activeTransport: 'openai',
         targetLang: langSelect.value,
         preset: presetSelect.value as TypographyPreset,
-        openai: {
-          ...cfg.openai,
-          baseUrl: baseUrlInput.value.trim() || cfg.openai.baseUrl,
-          apiKey: apiKeyInput.value.trim(),
-          model: modelInput.value.trim() || cfg.openai.model,
-        },
+        openai: nextOpenAI,
       };
       onSave(updated);
       backdrop?.remove();
@@ -323,11 +361,11 @@ function bootstrap(): void {
     useLocalCache: true,
   });
 
-  // Shadow host for settings drawer & mobile-only touch pill
+  // Closed Shadow DOM prevents host page scripts from inspecting UI inputs or controls
   const host = document.createElement('div');
   host.id = 'gauge-userscript-root';
   host.setAttribute('data-gauge-ignore', 'true');
-  const shadow = host.attachShadow({ mode: 'open' });
+  const shadow = host.attachShadow({ mode: 'closed' });
   (document.body ?? document.documentElement).appendChild(host);
 
   const openSettings = mountSettingsDrawer(
@@ -355,10 +393,11 @@ function bootstrap(): void {
     GM_registerMenuCommand('Gauge: 打开设置', openSettings);
   }
 
-  // Alt+T keyboard shortcut (input-safe)
+  // Alt+T keyboard shortcut (trusted user gesture only, input-safe)
   window.addEventListener(
     'keydown',
     (e) => {
+      if (!e.isTrusted) return;
       if (e.altKey && !e.ctrlKey && !e.metaKey && !e.shiftKey && e.code === 'KeyT') {
         if (isInputFocused()) return;
         e.preventDefault();

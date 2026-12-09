@@ -24,11 +24,14 @@ import { PresetPreview } from '../../components/PresetPreview';
 import { LANGUAGES, SOURCE_AUTO } from '../../core/languages';
 import {
   DEFAULT_SETTINGS,
+  getUrlOrigin,
+  isRemoteTranslationActive,
   loadSettings,
   OPENAI_PRESETS,
   OPENROUTER_MODELS,
   parseOpenAIJsonImport,
   saveSettings,
+  transitionOpenAIConfig,
 } from '../../core/settings';
 import type { RuntimeMessage, RuntimeResponse } from '../../core/protocol/messages';
 import { ChromeBuiltinTransport } from '../../core/transports/builtin-transport';
@@ -90,8 +93,14 @@ export const OptionsApp: React.FC = () => {
   const [jsonFeedback, setJsonFeedback] = useState<{ ok: boolean; msg: string } | null>(null);
   const [installOs, setInstallOs] = useState<'unix' | 'windows'>('unix');
   const [copiedCmd, setCopiedCmd] = useState(false);
+  const [savedOrigin, setSavedOrigin] = useState<string | null>(null);
+  const [originClearedNotice, setOriginClearedNotice] = useState(false);
 
   const caps = useMemo(() => detectRuntimeCapabilities(), []);
+  const isFirefox = useMemo(
+    () => typeof navigator !== 'undefined' && /Firefox/i.test(navigator.userAgent || ''),
+    []
+  );
 
   const refreshBuiltin = useCallback(async (src: string, tgt: string) => {
     const t = new ChromeBuiltinTransport();
@@ -113,22 +122,47 @@ export const OptionsApp: React.FC = () => {
   }, []);
 
   useEffect(() => {
+    const refreshVisibleCacheStats = () => {
+      if (document.visibilityState === 'visible') {
+        void refreshCacheStats();
+      }
+    };
+
     void (async () => {
       const loaded = await loadSettings();
       setSettings(loaded);
+      setSavedOrigin(getUrlOrigin(loaded.openai.baseUrl));
       void refreshBuiltin(loaded.sourceLang, loaded.targetLang);
-      void refreshCacheStats();
     })();
+    void refreshCacheStats();
+    document.addEventListener('visibilitychange', refreshVisibleCacheStats);
+    return () => document.removeEventListener('visibilitychange', refreshVisibleCacheStats);
   }, [refreshBuiltin, refreshCacheStats]);
 
   const persist = async (patch: Partial<GaugeSettings>) => {
     const updated = await saveSettings(patch);
     setSettings(updated);
+    setSavedOrigin(getUrlOrigin(updated.openai.baseUrl));
     setSavedNotice(true);
     setTimeout(() => setSavedNotice(false), 1400);
     if (patch.sourceLang || patch.targetLang) {
       void refreshBuiltin(updated.sourceLang, updated.targetLang);
     }
+  };
+
+  const handleGrantFirefoxConsent = async () => {
+    const perms = chrome.permissions as unknown as {
+      request?: (p: Record<string, unknown>) => Promise<boolean>;
+    };
+    if (typeof perms?.request === 'function') {
+      try {
+        const ok = await perms.request({ data_collection: ['websiteContent'] });
+        if (!ok) return;
+      } catch {
+        // Firefox 128-139 without built-in data_collection API: fall back to explicit setting consent
+      }
+    }
+    await persist({ remoteDataConsent: true });
   };
 
   const handleOAuthLogin = async () => {
@@ -606,7 +640,7 @@ export const OptionsApp: React.FC = () => {
                     </button>
                   </div>
                   <p className="m-0 text-[11px]" style={{ color: 'var(--ink-muted)' }}>
-                    安全保障：强制 <code>shell: false</code>、网页内容仅经 <code>stdin</code> 传入并由每请求随机 Nonce 围栏隔离，杜绝 Prompt Injection 越权。
+                    安全保障：强制 <code>shell: false</code>、独立空临时工作目录、最小化环境变量白名单、网页文本仅经 <code>stdin</code> + 随机 Nonce 围栏传入，且对 Claude Code 启用 <code>--tools "" --strict-mcp-config --disable-slash-commands</code>、对 Codex 启用 <code>--sandbox read-only --ephemeral --ignore-user-config</code>。自定义可执行文件由用户自行承担信任边界。
                   </p>
                 </div>
               </div>
@@ -658,15 +692,19 @@ export const OptionsApp: React.FC = () => {
                       <button
                         key={preset.id}
                         type="button"
-                        onClick={() =>
-                          void persist({
-                            openai: {
-                              ...settings.openai,
-                              baseUrl: preset.baseUrl,
-                              model: preset.model,
-                            },
-                          })
-                        }
+                        onClick={() => {
+                          const prevOrigin = getUrlOrigin(settings.openai.baseUrl);
+                          const nextConfig = transitionOpenAIConfig(settings.openai, {
+                            baseUrl: preset.baseUrl,
+                            model: preset.model,
+                          });
+                          const nextOrigin = getUrlOrigin(nextConfig.baseUrl);
+                          if (prevOrigin && nextOrigin && prevOrigin !== nextOrigin && settings.openai.apiKey) {
+                            setOriginClearedNotice(true);
+                            setTimeout(() => setOriginClearedNotice(false), 3500);
+                          }
+                          void persist({ openai: nextConfig });
+                        }}
                         className="ink-btn-secondary px-2.5 py-1 text-xs"
                       >
                         {preset.label}
@@ -738,10 +776,31 @@ export const OptionsApp: React.FC = () => {
                           openai: { ...s.openai, baseUrl: e.target.value },
                         }))
                       }
-                      onBlur={() => void persist({ openai: settings.openai })}
+                      onBlur={() => {
+                        const nextOrigin = getUrlOrigin(settings.openai.baseUrl);
+                        if (savedOrigin && nextOrigin && savedOrigin !== nextOrigin) {
+                          const cleared = {
+                            ...settings.openai,
+                            apiKey: '',
+                            headers: {},
+                          };
+                          if (settings.openai.apiKey) {
+                            setOriginClearedNotice(true);
+                            setTimeout(() => setOriginClearedNotice(false), 3500);
+                          }
+                          void persist({ openai: cleared });
+                        } else {
+                          void persist({ openai: settings.openai });
+                        }
+                      }}
                       placeholder="https://api.openai.com/v1"
                       className="ink-input w-full px-3 py-2 text-xs font-mono"
                     />
+                    {originClearedNotice && (
+                      <p className="m-0 text-[11px]" style={{ color: 'var(--warn)' }}>
+                        检测到 API 域名来源变更，已自动清空旧服务商的 API Key 与自定义 Headers 以防密钥泄漏。
+                      </p>
+                    )}
                   </div>
 
                   <div className="space-y-1">
@@ -791,6 +850,33 @@ export const OptionsApp: React.FC = () => {
                     />
                   </div>
                 </div>
+              </div>
+            )}
+
+            {/* Firefox Optional Website Content Transmission Consent */}
+            {isFirefox && isRemoteTranslationActive(settings) && !settings.remoteDataConsent && (
+              <div
+                className="p-3.5 rounded-lg border text-xs flex flex-wrap items-center justify-between gap-3"
+                style={{
+                  backgroundColor: 'rgba(180,83,9,0.08)',
+                  borderColor: 'rgba(180,83,9,0.28)',
+                }}
+              >
+                <div className="space-y-0.5 flex-1 min-w-[220px]">
+                  <div className="font-semibold" style={{ color: 'var(--warn)' }}>
+                    Firefox 远程网页内容传输授权
+                  </div>
+                  <div style={{ color: 'var(--ink-secondary)' }}>
+                    当前所选引擎会将待翻译的网页正文直连发送至外部服务。开启前需确认同意（对应 Firefox 可选 <code>websiteContent</code> 数据权限）。
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => void handleGrantFirefoxConsent()}
+                  className="ink-btn-primary px-3 py-1.5 text-xs shrink-0"
+                >
+                  授权远程传输
+                </button>
               </div>
             )}
 

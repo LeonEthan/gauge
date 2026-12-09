@@ -1,6 +1,6 @@
 import { defineBackground } from 'wxt/utils/define-background';
 import { TranslationCache } from '../core/cache/idb-cache';
-import { loadSettings, saveSettings } from '../core/settings';
+import { isRemoteTranslationActive, loadSettings, saveSettings } from '../core/settings';
 import {
   TRANSLATE_PORT_NAME,
   type PortFromBackgroundMessage,
@@ -13,6 +13,33 @@ import { TransportError } from '../core/transports/interface';
 import { launchOpenRouterPkceLogin } from '../core/transports/oauth-pkce';
 import { buildPromptVersionKey } from '../core/transports/prompt';
 
+function isFirefoxRuntime(): boolean {
+  return typeof navigator !== 'undefined' && /Firefox/i.test(navigator.userAgent || '');
+}
+
+async function ensureRemoteConsentIfRequired(settings: Awaited<ReturnType<typeof loadSettings>>): Promise<void> {
+  if (!isFirefoxRuntime() || !isRemoteTranslationActive(settings)) return;
+  if (settings.remoteDataConsent) return;
+
+  // Check Firefox 140+ built-in optional data_collection permission if available
+  const perms = (chrome.permissions as unknown as {
+    contains?: (p: Record<string, unknown>) => Promise<boolean>;
+  });
+  if (typeof perms?.contains === 'function') {
+    try {
+      const granted = await perms.contains({ data_collection: ['websiteContent'] });
+      if (granted) return;
+    } catch {
+      // Older Firefox (<140) without data_collection API: rely on explicit remoteDataConsent setting
+    }
+  }
+
+  throw new TransportError(
+    'Firefox 隐私保护：向远程翻译服务发送网页文本前，请在设置页授权「远程网页文本传输同意」。',
+    'AUTH'
+  );
+}
+
 export default defineBackground(() => {
   const cache = new TranslationCache();
 
@@ -23,7 +50,10 @@ export default defineBackground(() => {
       try {
         const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
         if (tab?.id) {
-          await chrome.tabs.sendMessage(tab.id, { type: 'TOGGLE_TRANSLATION' });
+          await chrome.tabs.sendMessage(tab.id, {
+            type: 'TOGGLE_TRANSLATION',
+            fromCommand: true,
+          });
         }
       } catch {
         // Ignore protected pages without content script
@@ -70,6 +100,7 @@ export default defineBackground(() => {
 
         try {
           const settings = await loadSettings();
+          await ensureRemoteConsentIfRequired(settings);
           const transport = createTransport(settings);
           const signature = transport.getServiceSignature();
           const promptVersion = buildPromptVersionKey(msg.customStylePrompt);
@@ -84,6 +115,7 @@ export default defineBackground(() => {
             msg.segments.map(async (seg, idx) => {
               const cached = await cache.get({
                 sourceText: seg,
+                sourceLang: msg.sourceLang,
                 targetLang: msg.targetLang,
                 serviceSignature: signature,
                 promptVersion,
@@ -120,6 +152,7 @@ export default defineBackground(() => {
               void cache.set(
                 {
                   sourceText: missSegments[i]!,
+                  sourceLang: msg.sourceLang,
                   targetLang: msg.targetLang,
                   serviceSignature: signature,
                   promptVersion,
@@ -177,6 +210,7 @@ export default defineBackground(() => {
 
           case 'TEST_CONNECTION': {
             const settings = await loadSettings();
+            await ensureRemoteConsentIfRequired(settings);
             const transport = createTransport(settings, {
               overrideId: message.transportId,
             });
@@ -224,6 +258,16 @@ export default defineBackground(() => {
             return { ok: true, cacheStats };
           }
 
+          case 'CACHE_GET': {
+            const cached = await cache.get(message.keyInput);
+            return { ok: true, cached };
+          }
+
+          case 'CACHE_SET': {
+            await cache.set(message.keyInput, message.translation);
+            return { ok: true, cached: message.translation };
+          }
+
           default:
             return { ok: false, error: `Unhandled background message: ${message.type}` };
         }
@@ -237,6 +281,8 @@ export default defineBackground(() => {
         'OAUTH_LOGOUT_OPENROUTER',
         'GET_CACHE_STATS',
         'CLEAR_CACHE',
+        'CACHE_GET',
+        'CACHE_SET',
       ]);
       if (!backgroundTypes.has(message.type)) {
         return false;

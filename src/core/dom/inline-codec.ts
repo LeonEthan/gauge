@@ -1,3 +1,5 @@
+import { isEditableElement } from './extractor';
+
 export interface InlineTagBlueprint {
   tagName: string;
   attributes: Array<[string, string]>;
@@ -22,6 +24,29 @@ const ATOMIC_INLINE_TAGS = new Set([
   'WBR',
   'SUB',
   'SUP',
+]);
+
+/**
+ * Descendants that must be completely dropped during encoding so hidden,
+ * script, style, or editable/form content is never sent to a translator.
+ */
+const EXCLUDED_DESCENDANT_TAGS = new Set([
+  'SCRIPT',
+  'STYLE',
+  'NOSCRIPT',
+  'TEMPLATE',
+  'INPUT',
+  'TEXTAREA',
+  'SELECT',
+  'BUTTON',
+  'OPTION',
+  'IFRAME',
+  'OBJECT',
+  'EMBED',
+  'CANVAS',
+  'VIDEO',
+  'AUDIO',
+  'FOREIGNOBJECT',
 ]);
 
 const FORMATTING_INLINE_TAGS = new Set([
@@ -59,7 +84,128 @@ const SAFE_ATTRIBUTES = new Set([
   'aria-label',
 ]);
 
-const DANGEROUS_PROTOCOL_RE = /^\s*(?:javascript|vbscript|data\s*:\s*text\/html)/i;
+const ATOMIC_ALLOWED_TAGS = new Set([
+  'code',
+  'kbd',
+  'samp',
+  'var',
+  'sub',
+  'sup',
+  'br',
+  'wbr',
+  'span',
+  'b',
+  'strong',
+  'em',
+  'i',
+  'small',
+  'abbr',
+  'img',
+  'math',
+  'mi',
+  'mo',
+  'mn',
+  'ms',
+  'mtext',
+  'mrow',
+  'mfrac',
+  'msqrt',
+  'mroot',
+  'msup',
+  'msub',
+  'msubsup',
+  'mover',
+  'munder',
+  'mtable',
+  'mtr',
+  'mtd',
+  'svg',
+  'g',
+  'path',
+  'circle',
+  'ellipse',
+  'rect',
+  'line',
+  'polyline',
+  'polygon',
+  'text',
+  'tspan',
+]);
+
+const ATOMIC_SAFE_ATTRS = new Set([
+  'class',
+  'title',
+  'lang',
+  'dir',
+  'translate',
+  'aria-label',
+  'aria-hidden',
+  'alt',
+  'src',
+  'width',
+  'height',
+  'viewbox',
+  'fill',
+  'stroke',
+  'stroke-width',
+  'stroke-linecap',
+  'stroke-linejoin',
+  'd',
+  'cx',
+  'cy',
+  'r',
+  'rx',
+  'ry',
+  'x',
+  'y',
+  'x1',
+  'y1',
+  'x2',
+  'y2',
+  'points',
+  'transform',
+  'xmlns',
+  'role',
+  'display',
+  'mathvariant',
+]);
+
+const SVG_TAGS = new Set([
+  'svg',
+  'g',
+  'path',
+  'circle',
+  'ellipse',
+  'rect',
+  'line',
+  'polyline',
+  'polygon',
+  'text',
+  'tspan',
+]);
+
+const MATH_TAGS = new Set([
+  'math',
+  'mi',
+  'mo',
+  'mn',
+  'ms',
+  'mtext',
+  'mrow',
+  'mfrac',
+  'msqrt',
+  'mroot',
+  'msup',
+  'msub',
+  'msubsup',
+  'mover',
+  'munder',
+  'mtable',
+  'mtr',
+  'mtd',
+]);
+
+const DANGEROUS_PROTOCOL_RE = /^\s*(?:javascript|vbscript|data\s*:\s*text\/html|data\s*:\s*image\/svg\+xml)/i;
 
 export function isSafeUrl(url: string): boolean {
   const normalized = url.replace(/[\u0000-\u001f\u007f]/g, '').trim();
@@ -78,6 +224,32 @@ function captureSafeAttributes(el: Element): Array<[string, string]> {
   return attrs;
 }
 
+function isHiddenOrExcludedDescendant(el: Element): boolean {
+  const tag = el.tagName.toUpperCase();
+  if (EXCLUDED_DESCENDANT_TAGS.has(tag)) return true;
+  if (el.hasAttribute('data-gauge-translation') || el.hasAttribute('data-gauge-ignore')) {
+    return true;
+  }
+  if (el.hasAttribute('hidden')) return true;
+  if (el.getAttribute('aria-hidden') === 'true' && tag !== 'SVG' && tag !== 'IMG') {
+    return true;
+  }
+  if (isEditableElement(el)) return true;
+
+  const view = el.ownerDocument?.defaultView ?? (typeof window !== 'undefined' ? window : null);
+  if (view && typeof view.getComputedStyle === 'function') {
+    try {
+      const style = view.getComputedStyle(el);
+      if (style.display === 'none' || style.visibility === 'hidden') {
+        return true;
+      }
+    } catch {
+      // Ignore detached nodes
+    }
+  }
+  return false;
+}
+
 function isAtomicElement(el: Element): boolean {
   const tag = el.tagName.toUpperCase();
   if (ATOMIC_INLINE_TAGS.has(tag)) return true;
@@ -87,9 +259,69 @@ function isAtomicElement(el: Element): boolean {
 }
 
 /**
+ * Reconstructs an inert, sanitized copy of an atomic inline subtree using a
+ * strict element & attribute allowlist (strips id, on*, active elements, and unsafe URLs).
+ */
+export function sanitizeAtomicNode(source: Node, doc: Document): Node | null {
+  if (source.nodeType === Node.TEXT_NODE) {
+    return doc.createTextNode(source.textContent ?? '');
+  }
+  if (source.nodeType !== Node.ELEMENT_NODE) {
+    return null;
+  }
+
+  const el = source as Element;
+  if (isHiddenOrExcludedDescendant(el)) {
+    return null;
+  }
+
+  const tag = el.tagName.toLowerCase();
+  if (!ATOMIC_ALLOWED_TAGS.has(tag)) {
+    // Unknown/active nested element inside atomic wrapper: keep only sanitized inert text children
+    const frag = doc.createDocumentFragment();
+    for (const child of Array.from(el.childNodes)) {
+      const clean = sanitizeAtomicNode(child, doc);
+      if (clean) frag.appendChild(clean);
+    }
+    return frag;
+  }
+
+  let out: Element;
+  if (SVG_TAGS.has(tag)) {
+    out = doc.createElementNS('http://www.w3.org/2000/svg', tag);
+  } else if (MATH_TAGS.has(tag)) {
+    out = doc.createElementNS('http://www.w3.org/1998/Math/MathML', tag);
+  } else {
+    out = doc.createElement(tag);
+  }
+
+  for (const attr of Array.from(el.attributes)) {
+    const lower = attr.name.toLowerCase();
+    if (lower === 'id' || lower.startsWith('on') || lower === 'style' || lower === 'srcset') {
+      continue;
+    }
+    if (!ATOMIC_SAFE_ATTRS.has(lower)) continue;
+    if ((lower === 'src' || lower === 'href') && !isSafeUrl(attr.value)) {
+      continue;
+    }
+    // Preserve viewBox casing on SVG elements
+    const attrName = lower === 'viewbox' ? 'viewBox' : lower;
+    out.setAttribute(attrName, attr.value);
+  }
+
+  for (const child of Array.from(el.childNodes)) {
+    const clean = sanitizeAtomicNode(child, doc);
+    if (clean) out.appendChild(clean);
+  }
+
+  return out;
+}
+
+/**
  * Encodes an element's inline DOM children into a placeholder-annotated string:
  * - Formatting inline tags (<a>, <strong>, <em>, ...) -> <tN>...</tN>
  * - Atomic inline tags (<code>, <kbd>, <svg>, <math>, [translate="no"]) -> <cN/>
+ * - Hidden, editable, script, style, and form descendants are excluded completely.
  */
 export function encodeInlineMarkup(element: Element): EncodedBlock {
   const inlineTags = new Map<number, InlineTagBlueprint>();
@@ -99,6 +331,7 @@ export function encodeInlineMarkup(element: Element): EncodedBlock {
 
   const encodedParts: string[] = [];
   const plainParts: string[] = [];
+  const doc = element.ownerDocument ?? document;
 
   const walk = (node: Node) => {
     if (node.nodeType === Node.TEXT_NODE) {
@@ -111,15 +344,18 @@ export function encodeInlineMarkup(element: Element): EncodedBlock {
     if (node.nodeType !== Node.ELEMENT_NODE) return;
     const el = node as Element;
 
-    if (el.hasAttribute('data-gauge-translation') || el.hasAttribute('data-gauge-ignore')) {
+    if (isHiddenOrExcludedDescendant(el)) {
       return;
     }
 
     if (isAtomicElement(el)) {
-      const id = nextAtomicId++;
-      atomicNodes.set(id, el.cloneNode(true));
-      encodedParts.push(`<c${id}/>`);
-      plainParts.push(el.textContent ?? '');
+      const cleanAtomic = sanitizeAtomicNode(el, doc);
+      if (cleanAtomic) {
+        const id = nextAtomicId++;
+        atomicNodes.set(id, cleanAtomic);
+        encodedParts.push(`<c${id}/>`);
+        plainParts.push(cleanAtomic.textContent ?? '');
+      }
       return;
     }
 
@@ -165,7 +401,8 @@ const TOKEN_RE = /<t(\d+)>|<\/t(\d+)>|<c(\d+)\s*\/>/g;
 /**
  * Reconstructs translated markup purely via DOM APIs (createElement / createTextNode).
  * NEVER uses innerHTML or HTML parsing, making it 100% immune to XSS payloads from LLM output.
- * Gracefully degrades if placeholders are malformed, dropped, or misnested.
+ * Each atomic placeholder <cN/> can be consumed at most once, and malformed placeholders
+ * degrade gracefully.
  */
 export function decodeToFragment(
   translatedText: string,
@@ -181,6 +418,7 @@ export function decodeToFragment(
 
   const stack: StackFrame[] = [];
   const openIds = new Set<number>();
+  const consumedAtomicIds = new Set<number>();
 
   const currentParent = (): Node =>
     stack.length > 0 ? stack[stack.length - 1]!.node : fragment;
@@ -213,23 +451,23 @@ export function decodeToFragment(
         stack.push({ id, node: el });
         openIds.add(id);
       }
-      // Unknown or duplicate open tag -> gracefully skipped (no broken tag leaked)
     } else if (closeIdStr !== undefined) {
       const id = Number(closeIdStr);
       if (openIds.has(id)) {
-        // Unwind stack back to matching frame cleanly
         while (stack.length > 0) {
           const popped = stack.pop()!;
           openIds.delete(popped.id);
           if (popped.id === id) break;
         }
       }
-      // Stray closing tag -> gracefully ignored
     } else if (atomicIdStr !== undefined) {
       const id = Number(atomicIdStr);
-      const atomic = encoded.atomicNodes.get(id);
-      if (atomic) {
-        currentParent().appendChild(atomic.cloneNode(true));
+      if (!consumedAtomicIds.has(id)) {
+        const atomic = encoded.atomicNodes.get(id);
+        if (atomic) {
+          consumedAtomicIds.add(id);
+          currentParent().appendChild(atomic.cloneNode(true));
+        }
       }
     }
   }

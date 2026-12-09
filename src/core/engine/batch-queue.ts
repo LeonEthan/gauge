@@ -1,12 +1,68 @@
-import { SegmentMismatchError } from '../transports/interface';
+import { SegmentMismatchError, TransportError } from '../transports/interface';
 import type { AdaptivePacer } from './adaptive-pacer';
 
 export interface BatchQueueOptions {
   maxChars?: number;
   maxItems?: number;
+  maxSingleItemChars?: number;
   flushDelayMs?: number;
   pacer?: AdaptivePacer;
   translateSegments: (segments: string[], signal?: AbortSignal) => Promise<string[]>;
+}
+
+/**
+ * Splits an oversized plain-text segment (without paired inline tags) cleanly
+ * on sentence or whitespace boundaries so no single batch item bypasses maxChars.
+ */
+export function splitOversizedText(text: string, maxChars: number): string[] {
+  if (text.length <= maxChars) return [text];
+  // Do not split across paired <tN>...</tN> markup tags (would corrupt inline tag pairs)
+  if (/<\/?t\d+>/.test(text)) {
+    return [text];
+  }
+
+  const chunks: string[] = [];
+  let cursor = 0;
+
+  while (cursor < text.length) {
+    if (text.length - cursor <= maxChars) {
+      chunks.push(text.slice(cursor));
+      break;
+    }
+
+    const windowEnd = cursor + maxChars;
+    const slice = text.slice(cursor, windowEnd);
+
+    // Avoid splitting inside an atomic <cN/> token
+    const openAtomic = slice.lastIndexOf('<c');
+    let splitAt = -1;
+    if (openAtomic >= 0 && slice.indexOf('/>', openAtomic) === -1) {
+      splitAt = cursor + openAtomic;
+    }
+
+    if (splitAt <= cursor) {
+      // Prefer sentence boundary, then whitespace
+      const sentenceEnd = Math.max(
+        slice.lastIndexOf('. '),
+        slice.lastIndexOf('! '),
+        slice.lastIndexOf('? '),
+        slice.lastIndexOf('。'),
+        slice.lastIndexOf('\n')
+      );
+      if (sentenceEnd >= Math.floor(maxChars * 0.4)) {
+        splitAt = cursor + sentenceEnd + 1;
+      } else {
+        const ws = slice.lastIndexOf(' ');
+        splitAt = ws >= Math.floor(maxChars * 0.4) ? cursor + ws + 1 : windowEnd;
+      }
+    }
+
+    if (splitAt <= cursor) splitAt = windowEnd;
+    chunks.push(text.slice(cursor, splitAt));
+    cursor = splitAt;
+  }
+
+  return chunks;
 }
 
 interface PendingItem {
@@ -25,6 +81,7 @@ interface PendingItem {
 export class BatchQueue {
   private readonly maxChars: number;
   private readonly maxItems: number;
+  private readonly maxSingleItemChars: number;
   private readonly flushDelayMs: number;
   private readonly pacer?: AdaptivePacer;
   private readonly translateSegments: (segments: string[], signal?: AbortSignal) => Promise<string[]>;
@@ -36,6 +93,7 @@ export class BatchQueue {
   constructor(options: BatchQueueOptions) {
     this.maxChars = options.maxChars ?? 2400;
     this.maxItems = options.maxItems ?? 12;
+    this.maxSingleItemChars = options.maxSingleItemChars ?? 120_000;
     this.flushDelayMs = options.flushDelayMs ?? 50;
     this.pacer = options.pacer;
     this.translateSegments = options.translateSegments;
@@ -44,6 +102,24 @@ export class BatchQueue {
   enqueue(text: string, signal?: AbortSignal): Promise<string> {
     if (signal?.aborted) {
       return Promise.reject(new DOMException('Aborted', 'AbortError'));
+    }
+
+    if (text.length > this.maxSingleItemChars) {
+      return Promise.reject(
+        new TransportError(
+          `Segment exceeds maximum allowed length (${text.length} > ${this.maxSingleItemChars} chars)`,
+          'UNKNOWN'
+        )
+      );
+    }
+
+    if (text.length > this.maxChars) {
+      const parts = splitOversizedText(text, this.maxChars);
+      if (parts.length > 1) {
+        return Promise.all(parts.map((part) => this.enqueue(part, signal))).then((translated) =>
+          translated.join(' ')
+        );
+      }
     }
 
     return new Promise<string>((resolve, reject) => {
@@ -160,8 +236,11 @@ export class BatchQueue {
         active[i]!.resolve(translations[i]!);
       }
     } catch (err) {
-      // Automatic binary-split retry on segment count mismatch
-      if (err instanceof SegmentMismatchError && active.length > 1) {
+      const isSegmentMismatch =
+        err instanceof SegmentMismatchError ||
+        (err instanceof TransportError && err.code === 'SEGMENT_MISMATCH');
+      // Automatic binary-split retry on segment count mismatch (including serialized Port errors)
+      if (isSegmentMismatch && active.length > 1) {
         const mid = Math.ceil(active.length / 2);
         const left = active.slice(0, mid);
         const right = active.slice(mid);

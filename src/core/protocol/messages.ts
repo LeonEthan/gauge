@@ -1,3 +1,4 @@
+import type { CacheKeyInput } from '../cache/idb-cache';
 import type {
   CacheStats,
   ConnectionTestResult,
@@ -49,7 +50,7 @@ export type PortFromBackgroundMessage =
 // One-shot runtime messages (Popup/Options <-> Background/Content)
 export type RuntimeMessage =
   | { type: 'GET_PAGE_STATE' }
-  | { type: 'TOGGLE_TRANSLATION' }
+  | { type: 'TOGGLE_TRANSLATION'; fromCommand?: boolean }
   | { type: 'START_TRANSLATION' }
   | { type: 'STOP_TRANSLATION' }
   | { type: 'SET_DISPLAY_MODE'; mode: DisplayMode }
@@ -62,6 +63,8 @@ export type RuntimeMessage =
   | { type: 'OAUTH_LOGOUT_OPENROUTER' }
   | { type: 'GET_CACHE_STATS' }
   | { type: 'CLEAR_CACHE' }
+  | { type: 'CACHE_GET'; keyInput: CacheKeyInput }
+  | { type: 'CACHE_SET'; keyInput: CacheKeyInput; translation: string }
   | { type: 'SETTINGS_UPDATED'; settings: GaugeSettings };
 
 export type RuntimeResponse =
@@ -69,5 +72,6 @@ export type RuntimeResponse =
   | { ok: true; status: TransportStatus }
   | { ok: true; testResult: ConnectionTestResult }
   | { ok: true; cacheStats: CacheStats }
+  | { ok: true; cached: string | null }
   | { ok: true; oauth?: { connectedAt: number } }
   | { ok: false; error: string };

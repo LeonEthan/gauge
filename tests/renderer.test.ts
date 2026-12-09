@@ -64,6 +64,37 @@ describe('InterlinearRenderer, Contrast Detection & 100% Lossless Restore', () =
     expect(clickSpy).toHaveBeenCalledTimes(1);
   });
 
+  it('restores the exact inline style after showing a flex block in translated-only mode', () => {
+    document.body.innerHTML = '<p id="flex" style="display:flex!important; gap: 4px">Read the guide.</p>';
+    const host = document.getElementById('flex')!;
+    const originalHtml = document.body.innerHTML;
+    const renderer = new InterlinearRenderer();
+    renderer.renderTranslation(host, encodeInlineMarkup(host), '阅读指南。');
+
+    renderer.setDisplayMode('translated-only');
+    expect(getComputedStyle(host).display).toBe('none');
+    renderer.setDisplayMode('bilingual');
+    expect(host.style.getPropertyPriority('display')).toBe('important');
+    renderer.setDisplayMode('translated-only');
+    renderer.restoreAll();
+
+    expect(document.body.innerHTML).toBe(originalHtml);
+  });
+
+  it('preserves page style updates made while a flex block is hidden', () => {
+    document.body.innerHTML = '<p style="display:flex!important">Read the guide.</p>';
+    const host = document.querySelector('p')!;
+    const renderer = new InterlinearRenderer({ displayMode: 'translated-only' });
+    renderer.renderTranslation(host, encodeInlineMarkup(host), '阅读指南。');
+
+    host.style.color = 'red';
+    renderer.restoreAll();
+
+    expect(host.style.display).toBe('flex');
+    expect(host.style.getPropertyPriority('display')).toBe('important');
+    expect(host.style.color).toBe('red');
+  });
+
   it('detects light and dark host backgrounds via ancestor luminance', () => {
     expect(parseCssColor('rgb(255, 255, 255)')).toEqual({ r: 255, g: 255, b: 255, a: 1 });
     expect(parseCssColor('rgba(0, 0, 0, 0)')).toEqual({ r: 0, g: 0, b: 0, a: 0 });
@@ -84,5 +115,28 @@ describe('InterlinearRenderer, Contrast Detection & 100% Lossless Restore', () =
 
     expect(detectHostTheme(darkP)).toBe('dark');
     expect(detectHostTheme(lightP)).toBe('light');
+  });
+
+  it('handles SPA child replacement during translated-only mode without throwing or appending obsolete originals', () => {
+    document.body.innerHTML = `<article><p id="spa-p">Old English text before route update.</p></article>`;
+    const p = document.getElementById('spa-p')!;
+    const renderer = new InterlinearRenderer({ displayMode: 'bilingual', preset: 'hairline' });
+
+    renderer.renderTranslation(p, encodeInlineMarkup(p), '路由更新前的旧中文译文。');
+    renderer.setDisplayMode('translated-only');
+
+    // Simulate SPA framework replacing children of <p> directly while Gauge is in solo mode
+    p.textContent = 'Brand new SPA content after navigation.';
+
+    // Switching back to bilingual must not throw NotFoundError or inject obsolete original text
+    expect(() => renderer.setDisplayMode('bilingual')).not.toThrow();
+    expect(p.textContent).toBe('Brand new SPA content after navigation.');
+
+    // Re-test restoreAll directly after SPA replacement in solo mode
+    renderer.renderTranslation(p, encodeInlineMarkup(p), '导航后的新中文译文。');
+    renderer.setDisplayMode('translated-only');
+    p.textContent = 'Second SPA update content.';
+    expect(() => renderer.restoreAll()).not.toThrow();
+    expect(p.textContent).toBe('Second SPA update content.');
   });
 });

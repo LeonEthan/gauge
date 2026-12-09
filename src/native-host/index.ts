@@ -108,15 +108,41 @@ export function startNativeHostLoop(io: NativeHostIO): Promise<void> {
     };
 
     const writeResponse = (response: NativeHostResponse): Promise<void> => {
-      const frame = encodeNativeMessage(response);
+      let frame: Buffer;
+      try {
+        frame = encodeNativeMessage(response);
+      } catch (err) {
+        // Fallback compact error frame if response exceeds the 1 MiB Native Messaging limit
+        frame = encodeNativeMessage({
+          id: response.id,
+          ok: false,
+          code: 'UNKNOWN',
+          error:
+            err instanceof Error
+              ? err.message
+              : 'Native host response exceeded maximum frame size',
+        } satisfies NativeHostResponse);
+      }
+
       writeChain = writeChain.then(
         () =>
           new Promise<void>((resolveWrite) => {
-            const ok = io.stdout.write(frame);
-            if (ok) {
+            let settled = false;
+            const done = () => {
+              if (settled) return;
+              settled = true;
               resolveWrite();
-            } else {
-              io.stdout.once('drain', () => resolveWrite());
+            };
+            try {
+              // Always wait for the writable stream's completion callback before exiting on EOF
+              io.stdout.write(frame, (err) => {
+                if (err) {
+                  // Stream broken/closed; resolve cleanly so shutdown does not hang
+                }
+                done();
+              });
+            } catch {
+              done();
             }
           })
       );

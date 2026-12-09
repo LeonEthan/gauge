@@ -86,4 +86,44 @@ describe('Inline Markup Codec & XSS Immunity', () => {
     // No raw placeholder tokens leaked
     expect(host.textContent).not.toMatch(/<\/?t\d+>|<c\d+\/>/);
   });
+
+  it('drops hidden, editable, script, and textarea descendants during encoding so they never reach a translator', () => {
+    const p = document.createElement('p');
+    p.innerHTML =
+      'Visible intro <span hidden>secret-hidden</span> <span style="display:none">css-hidden</span> <span contenteditable="true">private-draft</span> <textarea>form-secret</textarea> <script>const secret=1;</script> visible outro.';
+
+    const encoded = encodeInlineMarkup(p);
+    expect(encoded.encodedText).toBe('Visible intro visible outro.');
+    expect(encoded.plainText).toBe('Visible intro visible outro.');
+    expect(encoded.encodedText).not.toContain('secret-hidden');
+    expect(encoded.encodedText).not.toContain('css-hidden');
+    expect(encoded.encodedText).not.toContain('private-draft');
+    expect(encoded.encodedText).not.toContain('form-secret');
+    expect(encoded.encodedText).not.toContain('secret=1');
+  });
+
+  it('sanitizes atomic placeholder subtrees (strips id, on*, script, unsafe URLs) and consumes each atomic ID at most once', () => {
+    const p = document.createElement('p');
+    p.innerHTML =
+      'Check <span translate="no" id="dup-id" onclick="evil()"><code>token</code><img src="javascript:alert(1)" onerror="evil()" alt="pic"><script>evil()</script></span> now.';
+
+    const encoded = encodeInlineMarkup(p);
+    expect(encoded.encodedText).toBe('Check <c0/> now.');
+
+    // Malicious/glitchy model repeats <c0/> twice
+    const frag = decodeToFragment('检查 <c0/> 以及重复的 <c0/>。', encoded, document);
+    const host = document.createElement('div');
+    host.appendChild(frag);
+
+    // Consumed at most once
+    expect(host.querySelectorAll('code')).toHaveLength(1);
+    expect(host.querySelector('script')).toBeNull();
+    const span = host.querySelector('span');
+    expect(span?.getAttribute('id')).toBeNull();
+    expect(span?.getAttribute('onclick')).toBeNull();
+    const img = host.querySelector('img');
+    expect(img?.getAttribute('src')).toBeNull();
+    expect(img?.getAttribute('onerror')).toBeNull();
+    expect(img?.getAttribute('alt')).toBe('pic');
+  });
 });

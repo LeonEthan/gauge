@@ -1,4 +1,4 @@
-import { TransportError } from '../transports/interface';
+import { SegmentMismatchError, TransportError } from '../transports/interface';
 import {
   TRANSLATE_PORT_NAME,
   type PortFromBackgroundMessage,
@@ -51,11 +51,15 @@ export class BackgroundPortClient {
           });
         } else {
           const code = (msg.code as TransportError['code']) ?? 'UNKNOWN';
-          entry.reject(
-            new TransportError(msg.error, code, {
-              retryAfterMs: msg.retryAfterMs,
-            })
-          );
+          if (code === 'SEGMENT_MISMATCH') {
+            entry.reject(new SegmentMismatchError(0, 0));
+          } else {
+            entry.reject(
+              new TransportError(msg.error, code, {
+                retryAfterMs: msg.retryAfterMs,
+              })
+            );
+          }
         }
       }
     });

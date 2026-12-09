@@ -8,9 +8,16 @@ const MAX_ENTRIES = 10000;
 
 export interface CacheKeyInput {
   sourceText: string;
+  sourceLang?: string;
   targetLang: string;
   serviceSignature: string;
   promptVersion: string;
+}
+
+export interface TranslationCacheStore {
+  get(input: CacheKeyInput, now?: number): Promise<string | null>;
+  set(input: CacheKeyInput, translation: string, now?: number, ttlOverrideMs?: number): Promise<void>;
+  pruneExpired?(now?: number): Promise<number>;
 }
 
 interface StoredCacheRecord {
@@ -29,6 +36,7 @@ export function normalizeForCacheKey(text: string): string {
 export async function computeCacheKey(input: CacheKeyInput): Promise<string> {
   const canonical = [
     normalizeForCacheKey(input.sourceText),
+    (input.sourceLang ?? 'auto').trim().toLowerCase(),
     input.targetLang.trim().toLowerCase(),
     input.serviceSignature.trim(),
     input.promptVersion.trim(),
@@ -41,7 +49,7 @@ export async function computeCacheKey(input: CacheKeyInput): Promise<string> {
     .join('');
 }
 
-export class TranslationCache {
+export class TranslationCache implements TranslationCacheStore {
   private readonly dbName: string;
   private readonly ttlMs: number;
   private readonly maxEntries: number;

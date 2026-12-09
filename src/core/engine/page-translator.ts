@@ -4,8 +4,8 @@ import type {
   PageTranslationState,
   TypographyPreset,
 } from '../types';
-import { TranslationCache } from '../cache/idb-cache';
-import { extractTranslatableBlocks } from '../dom/extractor';
+import { TranslationCache, type TranslationCacheStore } from '../cache/idb-cache';
+import { extractTranslatableBlocks, isElementEligibleInDocument } from '../dom/extractor';
 import { encodeInlineMarkup, type EncodedBlock } from '../dom/inline-codec';
 import { InterlinearRenderer } from '../dom/renderer';
 import { buildPromptVersionKey } from '../transports/prompt';
@@ -27,7 +27,7 @@ export interface PageTranslatorOptions {
   doc?: Document;
   settings: GaugeSettings;
   delegate: BatchTranslateDelegate;
-  cache?: TranslationCache;
+  cache?: TranslationCacheStore;
   useLocalCache?: boolean;
   onRemoteCacheHits?: (hits: number) => void;
   rootMargin?: string;
@@ -39,7 +39,8 @@ export class PageTranslator {
   private readonly doc: Document;
   private settings: GaugeSettings;
   private delegate: BatchTranslateDelegate;
-  private readonly cache: TranslationCache | null;
+  private readonly cache: TranslationCacheStore | null;
+  private useLocalCache: boolean;
   private readonly renderer: InterlinearRenderer;
   private readonly rootMargin: string;
   private readonly mutationDebounceMs: number;
@@ -69,7 +70,8 @@ export class PageTranslator {
     this.doc = options.doc ?? document;
     this.settings = options.settings;
     this.delegate = options.delegate;
-    this.cache = options.useLocalCache === false ? null : (options.cache ?? new TranslationCache());
+    this.cache = options.cache ?? (options.useLocalCache === false ? null : new TranslationCache());
+    this.useLocalCache = options.useLocalCache !== false;
     this.rootMargin = options.rootMargin ?? '550px 0px 550px 0px';
     this.mutationDebounceMs = options.mutationDebounceMs ?? 250;
     this.disableViewportObserver = options.disableViewportObserver ?? false;
@@ -111,6 +113,10 @@ export class PageTranslator {
 
   updateDelegate(delegate: BatchTranslateDelegate): void {
     this.delegate = delegate;
+  }
+
+  setUseLocalCache(enabled: boolean): void {
+    this.useLocalCache = enabled;
   }
 
   updateSettings(next: GaugeSettings): void {
@@ -180,7 +186,7 @@ export class PageTranslator {
     });
 
     // Periodic expired cache cleanup in background
-    void this.cache?.pruneExpired();
+    void this.cache?.pruneExpired?.();
 
     this.setupObservers();
     const initialBlocks = extractTranslatableBlocks(this.doc, {
@@ -278,12 +284,21 @@ export class PageTranslator {
           const discovered: Element[] = [];
           for (const el of batch) {
             if (!el.isConnected) continue;
-            discovered.push(
-              ...extractTranslatableBlocks(el, {
-                mainContentOnly: this.settings.mainContentOnly,
-                targetLang: this.settings.targetLang,
-              })
-            );
+            const candidates = extractTranslatableBlocks(el, {
+              mainContentOnly: this.settings.mainContentOnly,
+              targetLang: this.settings.targetLang,
+            });
+            for (const block of candidates) {
+              if (
+                isElementEligibleInDocument(
+                  block,
+                  this.doc,
+                  this.settings.mainContentOnly
+                )
+              ) {
+                discovered.push(block);
+              }
+            }
           }
           if (discovered.length > 0) {
             this.registerBlocks(discovered);
@@ -334,6 +349,7 @@ export class PageTranslator {
 
     const cacheKeyInput = {
       sourceText: encoded.encodedText,
+      sourceLang: this.settings.sourceLang,
       targetLang: this.settings.targetLang,
       serviceSignature: this.delegate.serviceSignature,
       promptVersion,
@@ -343,7 +359,7 @@ export class PageTranslator {
     this.emitState();
 
     try {
-      const cached = this.cache ? await this.cache.get(cacheKeyInput) : null;
+      const cached = this.useLocalCache && this.cache ? await this.cache.get(cacheKeyInput) : null;
       if (signal?.aborted || !this.active) return;
 
       if (cached !== null) {
@@ -360,7 +376,7 @@ export class PageTranslator {
 
       this.renderer.renderTranslation(block, encoded, translated);
       this.completedBlocks++;
-      if (this.cache) {
+      if (this.useLocalCache && this.cache) {
         void this.cache.set(cacheKeyInput, translated);
       }
     } catch (err) {

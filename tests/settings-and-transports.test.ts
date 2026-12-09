@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { parseOpenAIJsonImport } from '../src/core/settings';
+import { parseOpenAIJsonImport, transitionOpenAIConfig } from '../src/core/settings';
 import {
   ChromeBuiltinTransport,
   translateWithPlaceholderPreservation,
@@ -33,6 +33,44 @@ describe('Settings Zod JSON Import & Transports', () => {
 
     const unknownField = parseOpenAIJsonImport(JSON.stringify({ unexpectedField: 123 }));
     expect(unknownField.ok).toBe(false);
+  });
+
+  it('clears inherited API key and custom headers when switching or importing a different origin', () => {
+    const existing = {
+      baseUrl: 'https://api.openai.com/v1',
+      apiKey: 'sk-openai-secret',
+      model: 'gpt-4o-mini',
+      headers: { 'X-Org': 'acme' },
+      temperature: 0.2,
+    };
+
+    // Preset switch to DeepSeek clears OpenAI key & custom headers
+    const switched = transitionOpenAIConfig(existing, {
+      baseUrl: 'https://api.deepseek.com/v1',
+      model: 'deepseek-chat',
+    });
+    expect(switched.apiKey).toBe('');
+    expect(switched.headers).toEqual({});
+
+    // Same-origin model change retains key & headers
+    const sameOrigin = transitionOpenAIConfig(existing, {
+      baseUrl: 'https://api.openai.com/v1',
+      model: 'gpt-4.1-mini',
+    });
+    expect(sameOrigin.apiKey).toBe('sk-openai-secret');
+    expect(sameOrigin.headers).toEqual({ 'X-Org': 'acme' });
+
+    // JSON import to a new origin without explicit apiKey does not forward previous credentials
+    const imported = parseOpenAIJsonImport(
+      JSON.stringify({ baseUrl: 'http://localhost:11434/v1', model: 'qwen2.5:7b' }),
+      existing
+    );
+    expect(imported.ok).toBe(true);
+    if (imported.ok) {
+      expect(imported.originChanged).toBe(true);
+      expect(imported.config.apiKey).toBe('');
+      expect(imported.config.headers).toEqual({});
+    }
   });
 
   it('splits and reassembles inline markup placeholders for Chrome Built-in On-Device Translator', async () => {

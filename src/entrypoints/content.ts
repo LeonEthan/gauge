@@ -2,6 +2,7 @@ import React from 'react';
 import ReactDOM from 'react-dom/client';
 import { defineContentScript } from 'wxt/utils/define-content-script';
 import { createShadowRootUi } from 'wxt/utils/content-script-ui/shadow-root';
+import type { CacheKeyInput, TranslationCacheStore } from '../core/cache/idb-cache';
 import { PageTranslator, type BatchTranslateDelegate } from '../core/engine/page-translator';
 import { loadSettings, saveSettings, subscribeSettings } from '../core/settings';
 import { BackgroundPortClient } from '../core/protocol/port-channel';
@@ -88,22 +89,53 @@ export default defineContentScript({
       };
     };
 
+    // Extension-origin IndexedDB cache proxy so Chrome Built-in Translator shares
+    // the exact same cache counted and cleared by the Options page.
+    const backgroundCacheProxy: TranslationCacheStore = {
+      get: async (keyInput: CacheKeyInput) => {
+        try {
+          const res = (await chrome.runtime.sendMessage({
+            type: 'CACHE_GET',
+            keyInput,
+          } satisfies RuntimeMessage)) as RuntimeResponse;
+          if (res && res.ok && 'cached' in res) return res.cached;
+        } catch {
+          // Ignore RPC failures
+        }
+        return null;
+      },
+      set: async (keyInput: CacheKeyInput, translation: string) => {
+        try {
+          await chrome.runtime.sendMessage({
+            type: 'CACHE_SET',
+            keyInput,
+            translation,
+          } satisfies RuntimeMessage);
+        } catch {
+          // Ignore RPC failures
+        }
+      },
+    };
+
     translator = new PageTranslator({
       doc: document,
       settings,
       delegate: createDelegate(settings),
+      cache: backgroundCacheProxy,
       useLocalCache: settings.activeTransport === 'builtin',
     });
 
     // React to settings updates from Popup or Options
     const unsubscribeSettings = subscribeSettings((next) => {
       settings = next;
+      translator.setUseLocalCache(next.activeTransport === 'builtin');
       translator.updateDelegate(createDelegate(next));
       translator.updateSettings(next);
     });
 
-    // Alt+T shortcut (strictly suppressed when typing in input/textarea/contenteditable)
+    // Alt+T shortcut (trusted user gesture ONLY; strictly suppressed when typing in inputs)
     const onKeyDown = (e: KeyboardEvent) => {
+      if (!e.isTrusted) return;
       if (
         e.altKey &&
         !e.ctrlKey &&
@@ -130,6 +162,10 @@ export default defineContentScript({
           return false;
 
         case 'TOGGLE_TRANSLATION':
+          if (message.fromCommand && isInputFocused()) {
+            sendResponse({ ok: true, state: translator.getState() });
+            return false;
+          }
           translator.toggle();
           sendResponse({ ok: true, state: translator.getState() });
           return false;

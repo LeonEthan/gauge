@@ -115,7 +115,7 @@ export function shouldSkipElement(el: Element): boolean {
   return false;
 }
 
-function hasSkippedAncestor(el: Element, stopAt: Element | null): boolean {
+export function hasSkippedAncestor(el: Element, stopAt: Element | null = null): boolean {
   let curr: Element | null = el.parentElement;
   while (curr && curr !== stopAt) {
     if (shouldSkipElement(curr)) return true;
@@ -125,7 +125,25 @@ function hasSkippedAncestor(el: Element, stopAt: Element | null): boolean {
 }
 
 /**
- * Extracts text content of an element excluding skipped inline subtrees (e.g. code/svg/gauge-translation).
+ * Unified document-level eligibility check used for both initial discovery
+ * and dynamic SPA MutationObserver insertions.
+ */
+export function isElementEligibleInDocument(
+  el: Element,
+  doc: Document,
+  mainContentOnly: boolean
+): boolean {
+  if (!el.isConnected) return false;
+  if (shouldSkipElement(el) || hasSkippedAncestor(el, null)) return false;
+
+  if (!mainContentOnly) return true;
+
+  const roots = findContentRoots(doc, true);
+  return roots.some((root) => root === el || root.contains(el));
+}
+
+/**
+ * Extracts text content of an element excluding skipped inline subtrees (e.g. code/svg/hidden/editable/gauge-translation).
  */
 export function extractTranslatablePlainText(el: Element): string {
   const parts: string[] = [];
@@ -136,14 +154,7 @@ export function extractTranslatablePlainText(el: Element): string {
     }
     if (node.nodeType === Node.ELEMENT_NODE) {
       const child = node as Element;
-      const tag = child.tagName.toUpperCase();
-      if (
-        SKIP_TAGS.has(tag) ||
-        child.hasAttribute('data-gauge-translation') ||
-        child.hasAttribute('data-gauge-ignore') ||
-        child.getAttribute('translate')?.toLowerCase() === 'no' ||
-        child.classList.contains('notranslate')
-      ) {
+      if (shouldSkipElement(child)) {
         return;
       }
       for (const grand of Array.from(child.childNodes)) {

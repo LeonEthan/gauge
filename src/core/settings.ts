@@ -46,6 +46,7 @@ export const GaugeSettingsSchema = z.object({
   preset: z.enum(['hairline', 'muted', 'tinted', 'underline']).default('hairline'),
   mainContentOnly: z.boolean().default(true),
   showMobilePill: z.boolean().default(true),
+  remoteDataConsent: z.boolean().default(false),
   customStylePrompt: z.string().max(1000).default(''),
   oauth: OAuthConfigSchema.default({}),
   native: NativeCliConfigSchema.default({}),
@@ -75,10 +76,67 @@ const RawOpenAIImportSchema = z
   })
   .strict();
 
+export function getUrlOrigin(url: string): string | null {
+  try {
+    return new URL(url.trim()).origin.toLowerCase();
+  } catch {
+    return null;
+  }
+}
+
+export function isLocalUrl(url: string): boolean {
+  try {
+    const host = new URL(url.trim()).hostname.toLowerCase();
+    return host === 'localhost' || host === '127.0.0.1' || host === '::1';
+  } catch {
+    return false;
+  }
+}
+
+export function isRemoteTranslationActive(settings: GaugeSettings): boolean {
+  if (settings.activeTransport === 'oauth') return true;
+  if (settings.activeTransport === 'openai') {
+    return !isLocalUrl(settings.openai.baseUrl);
+  }
+  return false;
+}
+
+/**
+ * Prevents forwarding a previous provider's API key or custom headers to a new
+ * origin when the user switches presets or edits the OpenAI-compatible Base URL.
+ */
+export function transitionOpenAIConfig(
+  current: OpenAICompatConfig,
+  patch: Partial<OpenAICompatConfig>
+): OpenAICompatConfig {
+  const nextBaseUrl = (patch.baseUrl ?? current.baseUrl).trim();
+  const prevOrigin = getUrlOrigin(current.baseUrl);
+  const nextOrigin = getUrlOrigin(nextBaseUrl);
+  const originChanged = Boolean(prevOrigin && nextOrigin && prevOrigin !== nextOrigin);
+
+  return {
+    baseUrl: nextBaseUrl,
+    apiKey:
+      patch.apiKey !== undefined
+        ? patch.apiKey
+        : originChanged
+          ? ''
+          : current.apiKey,
+    model: patch.model !== undefined ? patch.model : current.model,
+    headers:
+      patch.headers !== undefined
+        ? patch.headers
+        : originChanged
+          ? {}
+          : current.headers,
+    temperature: patch.temperature !== undefined ? patch.temperature : current.temperature,
+  };
+}
+
 export function parseOpenAIJsonImport(
   rawJson: string,
   current: OpenAICompatConfig = DEFAULT_SETTINGS.openai
-): { ok: true; config: OpenAICompatConfig } | { ok: false; error: string } {
+): { ok: true; config: OpenAICompatConfig; originChanged: boolean } | { ok: false; error: string } {
   let parsed: unknown;
   try {
     parsed = JSON.parse(rawJson);
@@ -99,11 +157,18 @@ export function parseOpenAIJsonImport(
   }
 
   const d = rawResult.data;
+  const importedBaseUrl = (d.baseUrl ?? d.base_url ?? d.endpoint ?? d.apiBase)?.trim();
+  const nextBaseUrl = importedBaseUrl ?? current.baseUrl;
+  const prevOrigin = getUrlOrigin(current.baseUrl);
+  const nextOrigin = getUrlOrigin(nextBaseUrl);
+  const originChanged = Boolean(prevOrigin && nextOrigin && prevOrigin !== nextOrigin);
+
+  const explicitApiKey = d.apiKey ?? d.api_key ?? d.key;
   const candidate = {
-    baseUrl: (d.baseUrl ?? d.base_url ?? d.endpoint ?? d.apiBase ?? current.baseUrl).trim(),
-    apiKey: d.apiKey ?? d.api_key ?? d.key ?? current.apiKey,
+    baseUrl: nextBaseUrl,
+    apiKey: explicitApiKey !== undefined ? explicitApiKey : originChanged ? '' : current.apiKey,
     model: (d.model ?? d.model_id ?? current.model).trim(),
-    headers: d.headers ?? current.headers,
+    headers: d.headers !== undefined ? d.headers : originChanged ? {} : current.headers,
     temperature: d.temperature ?? current.temperature,
   };
 
@@ -116,7 +181,7 @@ export function parseOpenAIJsonImport(
     };
   }
 
-  return { ok: true, config: validated.data };
+  return { ok: true, config: validated.data, originChanged };
 }
 
 export const OPENAI_PRESETS: Array<{

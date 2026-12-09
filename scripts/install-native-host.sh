@@ -7,6 +7,7 @@ set -euo pipefail
 HOST_NAME="dev.gauge.agent"
 ROOT_DIR="$(cd "$(dirname "$0")/.." && pwd)"
 HOST_BIN="${ROOT_DIR}/dist/native-host/gauge-host"
+LAUNCHER_BIN="${ROOT_DIR}/dist/native-host/gauge-host-launcher.sh"
 EXTENSION_ID=""
 FIREFOX_ID="gauge@open-translator.dev"
 
@@ -38,10 +39,57 @@ while [[ $# -gt 0 ]]; do
   esac
 done
 
+# Resolve an absolute Node.js binary path so GUI browsers with minimal PATH can launch reliably
+NODE_BIN="$(command -v node || true)"
+if [[ -z "${NODE_BIN}" ]]; then
+  for candidate in /opt/homebrew/bin/node /usr/local/bin/node /usr/bin/node; do
+    if [[ -x "${candidate}" ]]; then
+      NODE_BIN="${candidate}"
+      break
+    fi
+  done
+fi
+if [[ -z "${NODE_BIN}" || ! -x "${NODE_BIN}" ]]; then
+  echo "Error: Node.js executable not found on PATH." >&2
+  exit 1
+fi
+
 if [[ ! -x "${HOST_BIN}" ]]; then
   echo "Building native host binary first..."
   (cd "${ROOT_DIR}" && npm run build:native-host)
 fi
+
+# Create a pinned absolute-Node launcher wrapper and smoke-test it before registering manifests
+cat > "${LAUNCHER_BIN}" <<EOF
+#!/bin/sh
+exec "${NODE_BIN}" "${HOST_BIN}" "\$@"
+EOF
+chmod 755 "${LAUNCHER_BIN}"
+
+VERSION_OUT="$("${LAUNCHER_BIN}" --version)"
+echo "Verified native host launcher: ${VERSION_OUT}"
+
+write_manifest() {
+  local target_file="$1"
+  local mode="$2"
+  local allowed="$3"
+  "${NODE_BIN}" -e '
+    const fs = require("node:fs");
+    const [target, hostName, launcherPath, mode, allowed] = process.argv.slice(1);
+    const manifest = {
+      name: hostName,
+      description: "Gauge Local CLI Agent Bridge",
+      path: launcherPath,
+      type: "stdio",
+    };
+    if (mode === "chromium") {
+      manifest.allowed_origins = [`chrome-extension://${allowed}/`];
+    } else {
+      manifest.allowed_extensions = [allowed];
+    }
+    fs.writeFileSync(target, JSON.stringify(manifest, null, 2) + "\n", "utf8");
+  ' "${target_file}" "${HOST_NAME}" "${LAUNCHER_BIN}" "${mode}" "${allowed}"
+}
 
 OS="$(uname -s)"
 CHROMIUM_DIRS=()
@@ -73,17 +121,7 @@ fi
 if [[ -n "${EXTENSION_ID}" ]]; then
   for dir in "${CHROMIUM_DIRS[@]}"; do
     mkdir -p "${dir}"
-    cat > "${dir}/${HOST_NAME}.json" <<EOF
-{
-  "name": "${HOST_NAME}",
-  "description": "Gauge Local CLI Agent Bridge",
-  "path": "${HOST_BIN}",
-  "type": "stdio",
-  "allowed_origins": [
-    "chrome-extension://${EXTENSION_ID}/"
-  ]
-}
-EOF
+    write_manifest "${dir}/${HOST_NAME}.json" "chromium" "${EXTENSION_ID}"
     echo "Registered Chromium manifest: ${dir}/${HOST_NAME}.json"
   done
 else
@@ -92,17 +130,7 @@ fi
 
 for dir in "${FIREFOX_DIRS[@]}"; do
   mkdir -p "${dir}"
-  cat > "${dir}/${HOST_NAME}.json" <<EOF
-{
-  "name": "${HOST_NAME}",
-  "description": "Gauge Local CLI Agent Bridge",
-  "path": "${HOST_BIN}",
-  "type": "stdio",
-  "allowed_extensions": [
-    "${FIREFOX_ID}"
-  ]
-}
-EOF
+  write_manifest "${dir}/${HOST_NAME}.json" "firefox" "${FIREFOX_ID}"
   echo "Registered Firefox manifest: ${dir}/${HOST_NAME}.json"
 done
 

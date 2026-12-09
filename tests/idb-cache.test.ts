@@ -24,8 +24,16 @@ describe('Content-Addressed IndexedDB TranslationCache', () => {
     });
     const kDiffService = await computeCacheKey({
       sourceText: 'Hello world',
+      sourceLang: 'auto',
       targetLang: 'zh-CN',
       serviceSignature: 'builtin:chrome-translator-v1',
+      promptVersion: 'v1',
+    });
+    const kDiffSourceLang = await computeCacheKey({
+      sourceText: 'Hello world',
+      sourceLang: 'fr',
+      targetLang: 'zh-CN',
+      serviceSignature: 'openai:https://api.openai.com/v1:gpt-4o-mini',
       promptVersion: 'v1',
     });
 
@@ -33,6 +41,7 @@ describe('Content-Addressed IndexedDB TranslationCache', () => {
     expect(k1).toBe(k2);
     expect(k1).not.toBe(kDiffPrompt);
     expect(k1).not.toBe(kDiffService);
+    expect(k1).not.toBe(kDiffSourceLang);
   });
 
   it('stores, retrieves, expires, reports stats, and clears entries', async () => {

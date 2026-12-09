@@ -2,12 +2,19 @@ import type { DisplayMode, TypographyPreset } from '../types';
 import { detectHostTheme } from './contrast';
 import { decodeToFragment, type EncodedBlock } from './inline-codec';
 
+interface SavedHostStyle {
+  originalAttribute: string | null;
+  hiddenAttribute: string | null;
+  display: string;
+  displayPriority: string;
+}
+
 interface RenderedBlockEntry {
   host: Element;
   transEl: HTMLElement;
   savedOriginals: DocumentFragment | null;
   placement: 'inside' | 'after';
-  prevHostDisplay: string | null;
+  savedHostStyle: SavedHostStyle | null;
 }
 
 const INSIDE_REQUIRED_TAGS = new Set(['LI', 'TD', 'TH', 'DT', 'DD', 'FIGCAPTION', 'SUMMARY', 'CAPTION']);
@@ -75,7 +82,7 @@ export class InterlinearRenderer {
       transEl,
       savedOriginals: null,
       placement,
-      prevHostDisplay: null,
+      savedHostStyle: null,
     });
   }
 
@@ -103,7 +110,7 @@ export class InterlinearRenderer {
         transEl,
         savedOriginals: null,
         placement,
-        prevHostDisplay: null,
+        savedHostStyle: null,
       };
       this.entries.set(host, entry);
     }
@@ -130,8 +137,11 @@ export class InterlinearRenderer {
 
   setDisplayMode(mode: DisplayMode): void {
     this.displayMode = mode;
-    for (const entry of this.entries.values()) {
-      this.applyModeToEntry(entry, mode);
+    for (const [host, entry] of Array.from(this.entries.entries())) {
+      const stillOwned = this.applyModeToEntry(entry, mode);
+      if (!stillOwned) {
+        this.entries.delete(host);
+      }
     }
   }
 
@@ -142,11 +152,18 @@ export class InterlinearRenderer {
     }
   }
 
-  private applyModeToEntry(entry: RenderedBlockEntry, mode: DisplayMode): void {
+  private applyModeToEntry(entry: RenderedBlockEntry, mode: DisplayMode): boolean {
     const { host, transEl } = entry;
     transEl.setAttribute('data-gauge-mode', mode);
 
     if (entry.placement === 'inside') {
+      // If an SPA replaced host children and detached transEl, discard stale saved state safely
+      if (transEl.parentNode !== host) {
+        entry.savedOriginals = null;
+        transEl.remove();
+        return false;
+      }
+
       if (mode === 'translated-only') {
         if (!entry.savedOriginals && !transEl.classList.contains('gauge-loading')) {
           const doc = host.ownerDocument ?? document;
@@ -167,42 +184,58 @@ export class InterlinearRenderer {
         }
         transEl.removeAttribute('data-gauge-solo');
       }
+      return true;
     } else {
-      const htmlHost = host as HTMLElement;
       if (mode === 'translated-only') {
-        if (entry.prevHostDisplay === null) {
-          entry.prevHostDisplay = htmlHost.style.display;
+        if (!entry.savedHostStyle) {
+          const { style } = host as HTMLElement;
+          const originalAttribute = host.getAttribute('style');
+          const display = style.getPropertyValue('display');
+          const displayPriority = style.getPropertyPriority('display');
+          style.setProperty('display', 'none', 'important');
+          entry.savedHostStyle = {
+            originalAttribute,
+            hiddenAttribute: host.getAttribute('style'),
+            display,
+            displayPriority,
+          };
         }
-        htmlHost.style.display = 'none';
         transEl.setAttribute('data-gauge-solo', 'true');
       } else {
-        if (entry.prevHostDisplay !== null) {
-          htmlHost.style.display = entry.prevHostDisplay;
-          entry.prevHostDisplay = null;
-        }
+        this.restoreHostStyle(entry);
         transEl.removeAttribute('data-gauge-solo');
       }
+      return true;
     }
+  }
+
+  private restoreHostStyle(entry: RenderedBlockEntry): void {
+    const { host, savedHostStyle } = entry;
+    if (!savedHostStyle) return;
+    const { originalAttribute, hiddenAttribute, display, displayPriority } = savedHostStyle;
+    const { style } = host as HTMLElement;
+    if (host.getAttribute('style') === hiddenAttribute) {
+      if (originalAttribute === null) host.removeAttribute('style');
+      else host.setAttribute('style', originalAttribute);
+    } else if (style.getPropertyValue('display') === 'none' && style.getPropertyPriority('display') === 'important') {
+      style.setProperty('display', display, displayPriority);
+    }
+    entry.savedHostStyle = null;
   }
 
   private restoreEntry(entry: RenderedBlockEntry): void {
     const { host, transEl } = entry;
     if (entry.placement === 'inside') {
       if (entry.savedOriginals) {
+        // Only restore saved originals when our translation node is still owned by host;
+        // if an SPA replaced host's children, discard obsolete originals rather than corrupting new DOM.
         if (transEl.parentNode === host) {
           host.insertBefore(entry.savedOriginals, transEl);
-        } else {
-          host.appendChild(entry.savedOriginals);
         }
         entry.savedOriginals = null;
       }
-    } else if (entry.prevHostDisplay !== null) {
-      const htmlHost = host as HTMLElement;
-      htmlHost.style.display = entry.prevHostDisplay;
-      if (!htmlHost.getAttribute('style')) {
-        htmlHost.removeAttribute('style');
-      }
-      entry.prevHostDisplay = null;
+    } else {
+      this.restoreHostStyle(entry);
     }
 
     transEl.remove();

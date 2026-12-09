@@ -7,15 +7,32 @@ $ErrorActionPreference = "Stop"
 
 $HostName = "dev.gauge.agent"
 $RootDir = (Resolve-Path (Join-Path $PSScriptRoot "..")).Path
+$HostScript = Join-Path $RootDir "dist\native-host\gauge-host"
 $HostCmd = Join-Path $RootDir "dist\native-host\gauge-host.cmd"
 $ManifestDir = Join-Path $env:LOCALAPPDATA "Gauge\NativeMessagingHosts"
 
-if (-not (Test-Path $HostCmd)) {
+$NodeBin = (Get-Command node -ErrorAction Stop).Source
+
+if (-not (Test-Path $HostScript)) {
   Write-Host "Building native host first..."
   Push-Location $RootDir
   npm run build:native-host
+  $buildExit = $LASTEXITCODE
   Pop-Location
+  if ($buildExit -ne 0) {
+    throw "Failed to build native host (exit code $buildExit)"
+  }
 }
+
+# Pin absolute node.exe path inside launcher so GUI browsers can always invoke it
+$cmdContent = "@echo off`r`n`"$NodeBin`" `"%~dp0gauge-host`" %*`r`n"
+Set-Content -Path $HostCmd -Value $cmdContent -Encoding ASCII
+
+$versionOut = & $HostCmd --version
+if ($LASTEXITCODE -ne 0) {
+  throw "Native host launcher verification failed (exit code $LASTEXITCODE)"
+}
+Write-Host "Verified native host launcher: $versionOut"
 
 New-Item -ItemType Directory -Force -Path $ManifestDir | Out-Null
 

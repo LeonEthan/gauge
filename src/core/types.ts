@@ -44,6 +44,7 @@ export interface GaugeSettings {
   preset: TypographyPreset;
   mainContentOnly: boolean;
   showMobilePill: boolean;
+  remoteDataConsent: boolean;
   customStylePrompt: string;
   oauth: OAuthConfig;
   native: NativeCliConfig;

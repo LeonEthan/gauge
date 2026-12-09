@@ -99,4 +99,50 @@ describe('AdaptivePacer (TCP-like Congestion Control)', () => {
     expect(pacer.getSnapshot().lastCeiling).toBe(4);
     expect(pacer.getSnapshot().ssthresh).toBe(2);
   });
+
+  it('shares a single load promise so concurrent cold-start tasks never exceed persisted cwnd limit', async () => {
+    let resolveLoad!: (snap: PacerSnapshot) => void;
+    const delayedStorage: PacerStorage = {
+      get: () =>
+        new Promise<PacerSnapshot | null>((resolve) => {
+          resolveLoad = resolve;
+        }),
+      set: async () => {},
+    };
+
+    const pacer = new AdaptivePacer({
+      serviceSignature: 'openai:slow-persisted',
+      initialCwnd: 4,
+      storage: delayedStorage,
+      sleepFn: async () => {},
+    });
+
+    let active = 0;
+    let peakDuringInitialWave = 0;
+    let firstCompleted = false;
+    const runTask = () =>
+      pacer.schedule(async () => {
+        active++;
+        if (!firstCompleted) {
+          peakDuringInitialWave = Math.max(peakDuringInitialWave, active);
+        }
+        await new Promise((r) => setTimeout(r, 20));
+        active--;
+        firstCompleted = true;
+        return true;
+      });
+
+    // Fire 3 concurrent tasks before storage.get resolves
+    const tasks = Promise.all([runTask(), runTask(), runTask()]);
+    resolveLoad({
+      cwnd: 1,
+      ssthresh: 1,
+      lastCeiling: 2,
+      successStreak: 0,
+      updatedAt: Date.now(),
+    });
+
+    await tasks;
+    expect(peakDuringInitialWave).toBe(1);
+  });
 });

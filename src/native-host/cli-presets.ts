@@ -138,11 +138,13 @@ export function buildCliInvocation(input: BuildCliInvocationInput): CliInvocatio
 
   switch (input.preset) {
     case 'claude': {
-      // Claude Code: print mode, zero tools, no session persistence, plain text output
+      // Claude Code: print mode, zero tools, no MCP servers, no slash commands/skills, no session persistence
       const args = [
         '-p',
         '--tools',
         '',
+        '--strict-mcp-config',
+        '--disable-slash-commands',
         '--no-session-persistence',
         '--output-format',
         'text',
@@ -160,8 +162,15 @@ export function buildCliInvocation(input: BuildCliInvocationInput): CliInvocatio
     }
 
     case 'codex': {
-      // Codex CLI: non-interactive exec, read-only sandbox, ephemeral (no disk session), read prompt from stdin '-'
-      const args = ['exec', '--sandbox', 'read-only', '--ephemeral'];
+      // Codex CLI: non-interactive exec, read-only sandbox, ephemeral, ignore user config/MCP, empty temp dir safe
+      const args = [
+        'exec',
+        '--sandbox',
+        'read-only',
+        '--ephemeral',
+        '--skip-git-repo-check',
+        '--ignore-user-config',
+      ];
       if (model) {
         args.push('--model', model);
       }

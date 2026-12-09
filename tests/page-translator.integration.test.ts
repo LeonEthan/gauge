@@ -69,23 +69,30 @@ describe('PageTranslator End-to-End DOM Integration', () => {
     expect(p1Trans?.querySelector('a')?.getAttribute('href')).toBe('https://example.com');
     expect(p1Trans?.querySelector('code')?.textContent).toBe('DOM');
 
-    // SPA dynamic paragraph insertion while active
+    // SPA dynamic paragraph insertion inside <article> translates, while insertion into <footer> is ignored
     const dynamicP = document.createElement('p');
     dynamicP.id = 'p-dynamic';
     dynamicP.textContent = 'Dynamically loaded comment paragraph in English.';
     document.getElementById('art')!.appendChild(dynamicP);
 
+    const footerP = document.createElement('p');
+    footerP.id = 'p-footer-dynamic';
+    footerP.textContent = 'Dynamically loaded footer disclaimer in English.';
+    document.querySelector('footer')!.appendChild(footerP);
+
     await waitFor(() => translator.getState().completedBlocks === 3);
     expect(dynamicP.querySelector('[data-gauge-translation="true"]')?.textContent).toBe(
       '动态加载的中文译文段落。'
     );
+    expect(footerP.querySelector('[data-gauge-translation="true"]')).toBeNull();
 
-    // Switch to translated-only mode, then stop -> 100% lossless restore (removing dynamicP first to compare snapshot)
+    // Switch to translated-only mode, then stop -> 100% lossless restore (removing dynamic nodes first to compare snapshot)
     translator.setDisplayMode('translated-only');
     expect(document.getElementById('p1')?.textContent).not.toContain('Minimalist design');
 
     translator.stop();
     dynamicP.remove();
+    footerP.remove();
     expect(document.body.innerHTML).toBe(snapshotBefore);
 
     // Run 2: revisit same page -> 100% IndexedDB cache hits, ZERO upstream API calls
